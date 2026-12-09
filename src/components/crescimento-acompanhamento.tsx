@@ -12,6 +12,7 @@ import {
   comparativoDaLeitura, conteudosDaJanela, lerCrescimento,
   type LeituraCrescimento,
 } from "@/lib/crescimento-acompanhamento-data";
+import { CartoesComparativo } from "./pauta-acompanhamento";
 import "@/styles/crescimento-acompanhamento.css";
 
 const grupos: { nome: string; ids: IdMetricaCrescimento[] }[] = [
@@ -112,16 +113,22 @@ type Props = {
   onCaptura: (captura: ComparativoCrescimento) => void;
 };
 
+export function useIndicadoresRevisao(clientId: string, periodo: JanelaCrescimento, enabled = true) {
+  return useQuery({
+    queryKey: ["crescimento-acompanhamento", clientId, periodo.de, periodo.ate],
+    queryFn: () => lerCrescimento(clientId, periodo.de, periodo.ate),
+    enabled: enabled && periodo.ate <= ultimoDiaCrescimento() && !!janelasCrescimento(periodo.de, periodo.ate),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
 export function CrescimentoAcompanhamento({ clientId, periodo, agendas, captura, onPeriodo, onAgenda, onCaptura }: Props) {
   const [apresentar, setApresentar] = useState(false);
   const [confirmacao, setConfirmacao] = useState("");
   const limite = ultimoDiaCrescimento();
   const janelas = periodo.ate <= limite ? janelasCrescimento(periodo.de, periodo.ate) : null;
-  const q = useQuery({
-    queryKey: ["crescimento-acompanhamento", clientId, periodo.de, periodo.ate],
-    queryFn: () => lerCrescimento(clientId, periodo.de, periodo.ate),
-    enabled: !!janelas, retry: false, staleTime: 5 * 60_000,
-  });
+  const q = useIndicadoresRevisao(clientId, periodo);
   const comparativo = q.data ? comparativoDaLeitura(q.data, agendas) : null;
   const salvoDaJanela = captura && mesmaJanela(captura, periodo);
   const visivel = apresentar && salvoDaJanela ? captura : comparativo ?? (salvoDaJanela ? captura : null);
@@ -157,7 +164,11 @@ export function CrescimentoAcompanhamento({ clientId, periodo, agendas, captura,
           <ul>{leituraCrescimento(visivel.metricas).map(n => <li key={n}>{n}</li>)}</ul>
           {apresentar && salvoDaJanela && <p>Comparativo anexado em {new Date(captura.capturado_em).toLocaleString("pt-BR")}.</p>}
         </div>
-        <TabelaCrescimento comparativo={visivel} />
+        <CartoesComparativo comparativo={visivel} />
+        <details className="ac-growth-box">
+          <summary>Todos os indicadores e fontes</summary>
+          <TabelaCrescimento comparativo={visivel} />
+        </details>
         <details className="ac-growth-box" open={apresentar}>
           <summary>Publicações por formato</summary>
           <TabelaDeCorte titulo="Formatos publicados" rows={visivel.cortes?.formatos ?? []} formato />

@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { CID, mockAccount } from "./fixtures";
 import { fichaVazia, novaAcao } from "../../src/lib/acompanhamento";
 
-for (const width of [375, 1600]) test(`Acompanhamento salva antes da IA e preserva proposta em ${width}px`, async ({ page, context }) => {
+for (const width of [375, 1600]) test(`Pauta traz indicadores e aplica só as sugestões selecionadas em ${width}px`, async ({ page, context }) => {
   await mockAccount(context, "admin");
   let revisao = { id: "44444444-4444-4444-8444-444444444444", client_id: CID, data: "2026-11-27", titulo: "Revisão semanal", prioridade: "Alta", proxima_checagem: "2026-12-04", versao: 0, clients: { name: "Clínica de teste" }, dados: { ...fichaVazia(), objetivo: "Aumentar agendamentos", acoes: [novaAcao()] } };
   const operacoes: string[] = [];
@@ -11,18 +11,35 @@ for (const width of [375, 1600]) test(`Acompanhamento salva antes da IA e preser
     const p = route.request().postDataJSON(); operacoes.push(p.acao);
     if (p.acao === "salvar") { revisao = { ...p.revisao, clients: revisao.clients, versao: revisao.versao + 1 }; return route.fulfill({ json: { revisao } }); }
     expect(p.versao).toBe(revisao.versao);
+    expect(p.indicadores.metricas.gasto.atual).toBe(185);
     revisao = { ...revisao, versao: revisao.versao + 1, dados: { ...revisao.dados, conversas: [{ papel: "ia", texto: "Confira os agendamentos registrados [1].", em: new Date().toISOString() }] } };
-    return route.fulfill({ json: { revisao, resposta: { sugestoes: ["Conferir a origem dos contatos"] }, fontes: [{ numero: 1, id: revisao.id, data: revisao.data, titulo: revisao.titulo }] } });
+    return route.fulfill({ json: { revisao, resposta: { sugestoes: [], preenchimento: [
+      { destino: "acao", texto: "Conferir a origem dos contatos", fonte: 1 },
+      { destino: "decisao", texto: "Revisar o formulário de entrada", fonte: 1 },
+      { destino: "problemas", texto: "Trecho deixado de fora", fonte: 1 },
+    ] }, fontes: [{ numero: 1, id: revisao.id, data: revisao.data, titulo: revisao.titulo }] } });
   });
+  await context.route("**/rest/v1/rpc/ads_resumo", route => route.fulfill({
+    json: [{ dias: 7, impressoes: 1000, cliques_link: 32, conversas: 5, gasto: 185 }],
+  }));
   await page.setViewportSize({ width, height: 1000 });
   await page.goto("/admin/acompanhamento");
-  await expect(page.getByRole("heading", { name: "Da análise à próxima ação" })).toBeVisible();
-  await page.getByLabel("Objetivo do cliente").fill("Conferir os agendamentos por origem");
+  await expect(page.getByRole("navigation", { name: "Pauta de até 40 minutos" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Indicadores da reunião" })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Investimento" })).toContainText(/185,00/);
+  await page.screenshot({ path: `/tmp/nexo-pauta-${width}.png`, fullPage: true });
+  await page.getByLabel("Objetivo da reunião").fill("Conferir os agendamentos por origem");
   await expect(page.getByRole("button", { name: "Nova revisão", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "O que mudou e merece atenção?", exact: true }).click();
-  await expect(page.getByText("Confira os agendamentos registrados [1].", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sugerir pauta e decisões", exact: true }).click();
+  await expect(page.getByText("Confira os agendamentos registrados [1].", { exact: true }).filter({ visible: true })).toBeVisible();
   expect(operacoes).toEqual(["salvar", "perguntar"]);
-  await page.getByRole("button", { name: "Usar como proposta" }).click();
+  await expect(page.getByRole("button", { name: "Aplicar seleção (0)" })).toBeDisabled();
+  await page.getByRole("checkbox", { name: /Conferir a origem dos contatos/ }).check();
+  await page.getByRole("checkbox", { name: /Revisar o formulário de entrada/ }).check();
+  await page.getByRole("button", { name: "Aplicar seleção (2)" }).click();
+  await expect(page.getByLabel("Mudanças aprovadas ou a decidir")).toHaveValue("Revisar o formulário de entrada");
+  await expect(page.getByLabel("O que precisa mudar", { exact: true })).toHaveValue("");
+  await page.getByRole("button", { name: "Revisar ações" }).click();
   await expect(page.getByLabel("Ação", { exact: true }).last()).toHaveValue("Conferir a origem dos contatos");
   await expect(page.getByRole("combobox", { name: "Status", exact: true }).last()).toHaveValue("A validar");
   await expect(page.getByRole("button", { name: "Criar tarefa no ClickUp" }).last()).toBeDisabled();
@@ -61,6 +78,8 @@ test("Compara duas semanas, registra agenda e reabre a revisão pelo link", asyn
   await page.goto(`/admin/acompanhamento?revisao=${id}&aba=indicadores`);
   await expect(page.getByRole("heading", { name: "Acompanhamento de crescimento" })).toBeVisible();
   await expect(page.locator(".ac-growth-windows")).toContainText("13/11/2026 a 19/11/2026");
+  await expect(page.getByRole("article", { name: "CTR de link" })).toContainText("3,4%");
+  await page.getByText("Todos os indicadores e fontes", { exact: true }).click();
   const ctr = page.getByRole("row", { name: /CTR de link Meta Ads/ });
   await expect(ctr).toContainText("+1,4 p.p.");
   const atual = page.locator("details").filter({ hasText: "Agenda e receita · 20/11/2026 a 26/11/2026" });
@@ -78,6 +97,7 @@ test("Compara duas semanas, registra agenda e reabre a revisão pelo link", asyn
   expect(link).toContain(`/admin/acompanhamento?revisao=${id}&aba=indicadores`);
   await page.goto(link);
   await page.getByRole("button", { name: "Apresentar comparativo" }).click();
+  await page.getByText("Todos os indicadores e fontes", { exact: true }).click();
   await expect(page.getByRole("row", { name: /Primeiras consultas realizadas Agenda/ })).toContainText("9");
   await expect(page.getByRole("row", { name: /Ocupação das vagas/ })).toContainText("75%");
   await expect(page.getByText("Comparativo anexado em", { exact: false })).toBeVisible();

@@ -34,7 +34,26 @@ export type AcaoRevisao = z.infer<typeof acaoSchema>;
 export type FichaRevisao = z.infer<typeof fichaSchema>;
 export type Revisao = z.infer<typeof revisaoSchema> & { atualizado_em?: string; criado_em?: string; clients?: { name: string } | null };
 export type EnvioClickUp = { revisao_id: string; acao_id: string; estado: "enviando" | "criada" | "incerta"; tarefa_url: string | null };
-export const perguntaSchema = z.object({ resposta: texto(8000).min(1), fontes: z.array(z.number().int().positive()).min(1).max(20), sugestoes: z.array(texto(500)).max(5) });
+export const DESTINOS_SUGESTAO = {
+  acertos: "O que funcionou",
+  problemas: "O que precisa mudar",
+  hipotese: "Hipótese para testar",
+  decisao: "Decisão proposta",
+  acao: "Próxima ação",
+} as const;
+
+const sugestaoFichaSchema = z.object({
+  destino: z.enum(["acertos", "problemas", "hipotese", "decisao", "acao"]),
+  texto: texto(500).min(1),
+  fonte: z.number().int().positive().optional(),
+});
+export type SugestaoFicha = z.infer<typeof sugestaoFichaSchema>;
+export const perguntaSchema = z.object({
+  resposta: texto(8000).min(1),
+  fontes: z.array(z.number().int().positive()).min(1).max(20),
+  sugestoes: z.array(texto(500)).max(5),
+  preenchimento: z.array(sugestaoFichaSchema).max(6).optional(),
+});
 export function fichaVazia(): FichaRevisao {
   const janela = janelaFechada(ultimoDiaCrescimento(), 7);
   return { objetivo: "", instagram: "", conteudo: "", leads: "", hipotese: "", periodo_de: janela.de, periodo_ate: janela.ate, notas: "", transcricao: "", fontes: [], acoes: [], conversas: [] };

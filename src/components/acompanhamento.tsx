@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Search, Plus, Sparkles, ClipboardCheck, ExternalLink, Save, MessageSquare, CalendarDays, Loader2, Copy, Check, AlertCircle, ChartNoAxesCombined, Link2 } from "lucide-react";
+import { Search, Plus, Sparkles, ClipboardCheck, ExternalLink, Save, MessageSquare, CalendarDays, Loader2, Copy, Check, AlertCircle, ChartNoAxesCombined, Link2, ArrowRight, ClipboardList, ChevronDown } from "lucide-react";
 import { chamarAcompanhamento, type PainelAcompanhamento } from "@/lib/acompanhamento-data";
-import { ESTADOS_ACAO, atrasoDaAcao, fichaVazia, novaAcao, tarefaDaAcao, type AcaoRevisao, type FichaRevisao, type Revisao } from "@/lib/acompanhamento";
-import { getMonthlyMetrics, getCrmResumoPeriodo } from "@/lib/client-data";
+import { DESTINOS_SUGESTAO, ESTADOS_ACAO, atrasoDaAcao, fichaVazia, novaAcao, tarefaDaAcao, type AcaoRevisao, type FichaRevisao, type Revisao, type SugestaoFicha } from "@/lib/acompanhamento";
 import { textoDoArquivo } from "@/lib/reunioes-arquivo";
-import { janelasCrescimento, mesmaJanela } from "@/lib/crescimento-acompanhamento";
-import { CrescimentoAcompanhamento } from "./crescimento-acompanhamento";
+import { janelasCrescimento, leituraCrescimento, mesmaJanela } from "@/lib/crescimento-acompanhamento";
+import { CrescimentoAcompanhamento, useIndicadoresRevisao } from "./crescimento-acompanhamento";
+import { comparativoDaLeitura } from "@/lib/crescimento-acompanhamento-data";
+import { DadosDaPauta, Pauta40Minutos } from "./pauta-acompanhamento";
 import { ListaDeExecucao, ReuniaoParaExecucao } from "./execucao-acompanhamento";
-import { nomeDoCanal, type CanalExecucao } from "@/lib/acompanhamento-execucao";
+import { nomeDoCanal, prontaParaExecutar, type CanalExecucao } from "@/lib/acompanhamento-execucao";
 import { RelatorioAcompanhamento } from "./relatorio-acompanhamento";
 import "@/styles/acompanhamento.css";
 
@@ -41,7 +42,7 @@ export function Acompanhamento({ revisaoId, abaInicial }: { revisaoId?: string; 
   const pendentes = [...maisRecentes.values()].reduce((n, r) => n + r.dados.acoes.filter(a => a.estado !== "Concluído").length, 0);
   const atrasadas = [...maisRecentes.values()].reduce((n, r) => n + r.dados.acoes.filter(a => atrasoDaAcao(a, hoje())).length, 0);
   return <div className="ac-app">
-    <div className="ac-intro"><div><p>Reuniões e decisões da equipe</p><h2>Da análise à próxima ação</h2><p>{maisRecentes.size} clientes acompanhados · {pendentes} ações abertas{atrasadas > 0 ? ` · ${atrasadas} com prazo vencido` : ""}</p></div><div className="ac-head-actions"><button type="button" className="btn" disabled={temAlteracao} onClick={() => setRelatorio(!relatorio)}>Relatório semanal</button><button type="button" className="btn primary" disabled={temAlteracao} onClick={() => setNovo(!novo)}><Plus size={18} />Nova revisão</button></div></div>
+    <div className="ac-intro"><p>{maisRecentes.size} {maisRecentes.size === 1 ? "cliente acompanhado" : "clientes acompanhados"} · {pendentes} {pendentes === 1 ? "ação aberta" : "ações abertas"}{atrasadas > 0 ? ` · ${atrasadas} com prazo vencido` : ""}</p><div className="ac-head-actions"><button type="button" className="btn" disabled={temAlteracao} onClick={() => setRelatorio(!relatorio)}>Relatório semanal</button><button type="button" className="btn primary" disabled={temAlteracao} onClick={() => setNovo(!novo)}><Plus size={18} />Nova revisão</button></div></div>
     {relatorio && <RelatorioAcompanhamento painel={query.data} bloqueado={temAlteracao} />}
     {novo && <div className="ac-new"><label htmlFor="ac-client">Cliente</label><select id="ac-client" value={clienteNovo} onChange={e => setClienteNovo(e.target.value)}><option value="">Escolha o cliente</option>{clientes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" className="btn" disabled={!clienteNovo} onClick={async () => {
       try {
@@ -75,8 +76,15 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
   const [pergunta, setPergunta] = useState("");
   const [listaClickUp, setListaClickUp] = useState(painel.execucao?.lista ?? "");
   const [fontesIA, setFontesIA] = useState<{ numero: number; id: string; data: string; titulo: string }[]>([]);
-  const [sugestoes, setSugestoes] = useState<string[]>([]);
-  const [numeros, setNumeros] = useState("");
+  const [sugestoes, setSugestoes] = useState<SugestaoFicha[]>([]);
+  const [escolhidas, setEscolhidas] = useState<number[]>([]);
+  const sugestoesRef = useRef<HTMLElement>(null);
+  const periodo = { de: r.dados.periodo_de, ate: r.dados.periodo_ate };
+  const indicadores = useIndicadoresRevisao(r.client_id, periodo, aba === "revisao");
+  const comparativo = indicadores.data ? comparativoDaLeitura(indicadores.data, r.dados.agendas ?? []) : null;
+  const comparativoDaPauta = comparativo ?? (r.dados.comparativo && mesmaJanela(r.dados.comparativo, periodo) ? r.dados.comparativo : null);
+  const pendentesDaPauta = r.dados.acoes.filter(a => a.estado !== "Concluído");
+  const semCombinado = pendentesDaPauta.filter(a => !prontaParaExecutar(a)).length;
   const alterado = JSON.stringify(r) !== JSON.stringify(registro);
   const anterior = painel.revisoes.find(v => v.client_id === r.client_id && v.data < r.data);
   useEffect(() => {
@@ -150,34 +158,69 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
       if (falhas.length) setErro(`Confira o status no ClickUp para ${falhas.join(", ")}.`);
     });
   }
-  async function perguntar(texto = pergunta) {
+  async function perguntar(texto = pergunta, focarSugestoes = false) {
     if (texto.trim().length < 3) return;
     await operar("ia", async () => {
       const atual = alterado ? await salvar() : r;
-      const response = await chamarAcompanhamento<{ revisao: Revisao; resposta: { sugestoes: string[] }; fontes: typeof fontesIA }>({ acao: "perguntar", id: atual.id, versao: atual.versao, pergunta: texto });
-      setR(response.revisao); setFontesIA(response.fontes); setSugestoes(response.resposta.sugestoes); setPergunta("");
+      const response = await chamarAcompanhamento<{ revisao: Revisao; resposta: { sugestoes: string[]; preenchimento?: SugestaoFicha[] }; fontes: typeof fontesIA }>({
+        acao: "perguntar", id: atual.id, versao: atual.versao, pergunta: texto, indicadores: comparativoDaPauta ?? undefined,
+      });
+      setR(response.revisao); setFontesIA(response.fontes);
+      setSugestoes(response.resposta.preenchimento?.length
+        ? response.resposta.preenchimento
+        : response.resposta.sugestoes.map(texto => ({ destino: "acao", texto })));
+      setEscolhidas([]); setPergunta("");
+      if (focarSugestoes) sugestoesRef.current?.scrollIntoView({ block: "nearest" });
       // Atualiza a linha da carteira sem recriar o editor e perder a resposta visível.
       qc.setQueryData<PainelAcompanhamento>(chave, atualPainel => atualPainel ? { ...atualPainel, revisoes: atualPainel.revisoes.map(v => v.id === r.id ? response.revisao : v) } : atualPainel);
     });
+  }
+  function aplicarSugestoes() {
+    const dados = { ...r.dados, acoes: [...r.dados.acoes] };
+    const usadas: number[] = [];
+    const ultrapassam: number[] = [];
+    for (const i of escolhidas) {
+      const { destino, texto } = sugestoes[i];
+      const v = texto.trim();
+      if (!v) continue;
+      if (destino === "acao") {
+        if (!dados.acoes.some(a => a.descricao === v || a.titulo === v)) {
+          if (dados.acoes.length >= 20) { ultrapassam.push(i); continue; }
+          dados.acoes.push({ ...novaAcao(), titulo: v.slice(0, 200), descricao: v });
+        }
+      } else {
+        const atual = dados[destino]?.trim() ?? "";
+        const proximo = [atual, v].filter(Boolean).join("\n\n");
+        if (!atual.split("\n\n").includes(v)) {
+          if (proximo.length > 3000) { ultrapassam.push(i); continue; }
+          dados[destino] = proximo;
+        }
+      }
+      usadas.push(i);
+    }
+    setR(v => ({ ...v, dados }));
+    setSugestoes(s => s.filter((_, i) => !usadas.includes(i)));
+    setEscolhidas([]);
+    setAviso(ultrapassam.length ? "Algumas sugestões excedem o espaço da ficha. Revise os campos antes de aplicar." : "Seleção adicionada à ficha. Revise e salve.");
   }
   async function copiarLink() {
     await operar("link", async () => {
       const url = new URL(window.location.pathname, window.location.origin);
       url.searchParams.set("revisao", r.id);
-      url.searchParams.set("aba", aba === "reunioes" || aba === "acoes" ? aba : "indicadores");
+      url.searchParams.set("aba", aba);
       await navigator.clipboard.writeText(url.href);
       setAviso("Link copiado. A revisão abre para a equipe com acesso ao Acompanhamento.");
     });
   }
   function textoCampo(titulo: string, k: "objetivo" | "instagram" | "conteudo" | "leads" | "hipotese" | "notas" | "transcricao" | "acertos" | "problemas" | "anuncios" | "cliques" | "decisao", rows = 4) {
-    return <label className="ac-field"><span>{titulo}</span><textarea value={r.dados[k] ?? ""} rows={rows} maxLength={k === "transcricao" ? 60000 : k === "notas" ? 30000 : 6000} onChange={e => campo(k, e.target.value)} /></label>;
+    return <label className="ac-field"><span>{titulo}</span><textarea value={r.dados[k] ?? ""} rows={rows} maxLength={k === "transcricao" ? 60000 : k === "notas" ? 30000 : k === "objetivo" ? 1500 : ["acertos", "problemas", "hipotese", "anuncios", "cliques", "decisao"].includes(k) ? 3000 : 6000} onChange={e => campo(k, e.target.value)} /></label>;
   }
   return <div className="ac-workspace">
     <div className="ac-client-head"><div><h2>{nome}</h2><span>{dataBR(r.data)} · próxima checagem {dataBR(r.proxima_checagem)}</span></div><div className="ac-head-actions"><button type="button" className="btn" disabled={!!ocupado || alterado} onClick={() => void copiarLink()}><Link2 size={16} />Copiar link da revisão</button><Link to={"/$clientId/hoje" as never} params={{ clientId: r.client_id } as never} className="btn">Abrir resultados<ExternalLink size={16} /></Link><button type="button" className="btn primary" disabled={!!ocupado || !alterado} onClick={() => void operar("salvar", async () => { await salvar(); setAviso("Revisão salva."); })}><Save size={16} />{ocupado === "salvar" ? "Salvando…" : "Salvar"}</button></div></div>
     {alterado && <p className="ac-unsaved" role="status">Alterações ainda não salvas. Salve antes de trocar de cliente ou revisão.</p>}
     {erro && <p role="alert" className="ac-error"><AlertCircle size={18} />{erro}</p>}{aviso && <p role="status" className="ac-success"><Check size={18} />{aviso}</p>}
-    <div className="ac-tabs" role="tablist" aria-label="Acompanhamento do cliente">{([ ["revisao", "Revisão", ClipboardCheck], ["indicadores", "Indicadores", ChartNoAxesCombined], ["reunioes", "Reuniões", CalendarDays], ["acoes", "Ações", Check] ] as const).map(([id, label, Icon]) => <button type="button" role="tab" aria-selected={aba === id} aria-controls={`ac-panel-${id}`} id={`ac-tab-${id}`} key={id} onClick={() => setAba(id)}><Icon size={17} />{label}</button>)}</div>
-    <fieldset className={`ac-detail-grid${aba === "indicadores" ? " ac-detail-growth" : ""}`} disabled={!!ocupado}><section className="ac-panel" id={`ac-panel-${aba}`} role="tabpanel" aria-labelledby={`ac-tab-${aba}`}>
+    <div className="ac-tabs" role="tablist" aria-label="Acompanhamento do cliente">{([ ["revisao", "Pauta", ClipboardCheck], ["indicadores", "Indicadores", ChartNoAxesCombined], ["reunioes", "Reuniões", CalendarDays], ["acoes", "Ações", Check] ] as const).map(([id, label, Icon]) => <button type="button" role="tab" aria-selected={aba === id} aria-controls={`ac-panel-${id}`} id={`ac-tab-${id}`} key={id} onClick={() => setAba(id)}><Icon size={17} />{label}</button>)}</div>
+    <fieldset className="ac-detail-grid ac-detail-growth" disabled={!!ocupado}><section className="ac-panel" id={`ac-panel-${aba}`} role="tabpanel" aria-labelledby={`ac-tab-${aba}`}>
       {aba === "indicadores" && <CrescimentoAcompanhamento clientId={r.client_id}
         periodo={{ de: r.dados.periodo_de, ate: r.dados.periodo_ate }}
         agendas={r.dados.agendas ?? []} captura={r.dados.comparativo}
@@ -192,27 +235,77 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
         })}
         onCaptura={captura => campo("comparativo", captura)}
       />}
-      {aba === "revisao" && <>
-        <div className="ac-dates"><label>Revisão<input type="date" value={r.data} onChange={e => setR({ ...r, data: e.target.value })} /></label><label>Prioridade<select value={r.prioridade} onChange={e => setR({ ...r, prioridade: e.target.value as Revisao["prioridade"] })}>{["Alta", "Média", "Baixa"].map(v => <option key={v}>{v}</option>)}</select></label><label>Próxima checagem<input type="date" value={r.proxima_checagem ?? ""} onChange={e => setR({ ...r, proxima_checagem: e.target.value || null })} /></label></div>
-        {textoCampo("Objetivo do cliente", "objetivo", 2)}
-        <label className="ac-field"><span>Balanço da semana validado pela equipe</span><select value={r.dados.balanco ?? "Sem conclusão"} onChange={e => campo("balanco", e.target.value as FichaRevisao["balanco"])}>{["Melhorou", "Piorou", "Estável", "Sem conclusão"].map(v => <option key={v}>{v}</option>)}</select></label>
-        {textoCampo("O que funcionou e deve ser repetido", "acertos", 3)}{textoCampo("O que precisa melhorar", "problemas", 3)}
-        <div className="ac-dates"><label>Período de<input type="date" value={r.dados.periodo_de} onChange={e => campo("periodo_de", e.target.value)} /></label><label>Até<input type="date" value={r.dados.periodo_ate} onChange={e => campo("periodo_ate", e.target.value)} /></label><button type="button" className="btn" disabled={!!ocupado || r.dados.periodo_de > r.dados.periodo_ate} onClick={() => void operar("numeros", async () => {
-          const results = await Promise.allSettled([getMonthlyMetrics(r.client_id, r.dados.periodo_de, r.dados.periodo_ate), getCrmResumoPeriodo(r.client_id, r.dados.periodo_de, r.dados.periodo_ate)]);
-          const [ig, crm] = results;
-          const linhas = [`Consulta feita em ${new Date().toLocaleString("pt-BR", { timeZone: "America/Fortaleza" })}. Período ${r.dados.periodo_de} a ${r.dados.periodo_ate}.`];
-          if (ig.status === "fulfilled") {
-            const valores = ig.value.map(v => v.total_interactions).filter((v): v is number => v !== null);
-            linhas.push(`Instagram no banco: ${ig.value.length} registros diários. Interações ${valores.length ? valores.reduce((a, b) => a + b, 0) : "sem dado"}. Confira cobertura por conta e data em Resultados.`);
-          } else linhas.push("Instagram indisponível nesta consulta.");
-          linhas.push(crm.status === "fulfilled" && crm.value ? `CRM: ${crm.value.novos} pessoas novas, ${crm.value.ganhos} cards ganhos, ${crm.value.perdidos} pessoas perdidas. Cards e pessoas têm unidades diferentes.` : "CRM sem dado confirmado nesta consulta.");
-          setNumeros(linhas.join("\n"));
-        })}>Consultar fontes</button></div>
-        {numeros && <div className="ac-source-read"><p>{numeros}</p><button type="button" className="btn" onClick={() => { campo("notas", `${r.dados.notas}\n\n${numeros}`.trim()); setAviso("Consulta adicionada às notas. Salve a revisão."); }}>Adicionar consulta às notas</button></div>}
-        {textoCampo("Instagram e comparação com o período anterior", "instagram")}{textoCampo("Conteúdos que sustentam a análise", "conteudo")}{textoCampo("Anúncios, investimento e resultados", "anuncios", 3)}{textoCampo("Cliques nos links e cobertura da leitura", "cliques", 3)}{textoCampo("Leitura dos leads e agendamentos", "leads")}{textoCampo("Hipótese e próxima decisão", "hipotese", 3)}{textoCampo("Decisão necessária do Douglas e recomendação da equipe", "decisao", 3)}
-        <label className="ac-field"><span>Fontes e publicações</span><textarea rows={3} value={r.dados.fontes.join("\n")} onChange={e => campo("fontes", e.target.value.split("\n").filter(Boolean))} placeholder="Um link HTTPS por linha" /></label>
-        <div className="ac-source-links">{r.dados.fontes.filter(v => /^https:\/\//.test(v)).map((url, i) => <a href={url} target="_blank" rel="noreferrer" key={url}>Fonte {i + 1}<ExternalLink size={14} /></a>)}</div>
-      </>}
+      {aba === "revisao" && <div className="ac-pauta">
+        <Pauta40Minutos abrirAcoes={() => setAba("acoes")} />
+        <DadosDaPauta comparativo={comparativoDaPauta} carregando={indicadores.isFetching} erro={indicadores.isError}
+          abrirIndicadores={() => setAba("indicadores")} preparando={indicadores.isFetching && !comparativoDaPauta}
+          preparar={painel.ia ? () => void perguntar("Monte a pauta para uma reunião de até 40 minutos. Destaque até três sinais dos indicadores, proponha as decisões prioritárias e sugira ações específicas. Preencha só os campos sustentados por dados ou registros.", true) : undefined}
+          anexar={() => {
+            if (!comparativoDaPauta) return;
+            campo("comparativo", comparativoDaPauta);
+            setAviso("Comparativo anexado à ficha. Salve para incluir no relatório.");
+          }} />
+        <div className="ac-pauta-dupla">
+          <section className="ac-pauta-bloco" id="ac-pauta-prioridades" aria-labelledby="ac-pauta-leitura-titulo">
+            <header className="ac-pauta-heading"><div><h3 id="ac-pauta-leitura-titulo">O que mudou</h3></div></header>
+            {comparativoDaPauta && <ul className="ac-leitura-lista">{leituraCrescimento(comparativoDaPauta.metricas).slice(0, 3).map(v => <li key={v}>{v}</li>)}</ul>}
+            {textoCampo("Objetivo da reunião", "objetivo", 2)}
+            {textoCampo("O que precisa mudar", "problemas", 2)}
+          </section>
+          <section className="ac-pauta-bloco ac-pauta-decisao" id="ac-pauta-decisoes" aria-labelledby="ac-pauta-decisao-titulo">
+            <header className="ac-pauta-heading"><div><h3 id="ac-pauta-decisao-titulo">Decisões da reunião</h3></div><ClipboardList size={19} aria-hidden /></header>
+            {textoCampo("Mudanças aprovadas ou a decidir", "decisao", 3)}
+            <div className="ac-dates">
+              <label>Próxima checagem<input type="date" value={r.proxima_checagem ?? ""} onChange={e => setR({ ...r, proxima_checagem: e.target.value || null })} /></label>
+              <label>Prioridade<select value={r.prioridade} onChange={e => setR({ ...r, prioridade: e.target.value as Revisao["prioridade"] })}>{["Alta", "Média", "Baixa"].map(v => <option key={v}>{v}</option>)}</select></label>
+            </div>
+          </section>
+        </div>
+        <section className="ac-pauta-exec" aria-label="Ações e prazos">
+          <div><h3>Ações e prazos</h3><p>{pendentesDaPauta.length} em aberto · {semCombinado} a validar ou completar</p></div>
+          <button type="button" className="btn" onClick={() => setAba("acoes")}>Revisar ações <ArrowRight size={16} aria-hidden /></button>
+          {pendentesDaPauta.length > 0 && <ul className="ac-pauta-acoes">
+            {pendentesDaPauta.slice(0, 3).map(a => <li key={a.id}><strong>{a.titulo}</strong><span>{a.responsavel || "Responsável a definir"} · {a.prazo ? dataBR(a.prazo) : "Prazo a definir"}</span></li>)}
+          </ul>}
+        </section>
+    <section ref={sugestoesRef} className="ac-ai ac-pauta-ia" aria-label="Preparar pauta com IA">
+      <header><Sparkles size={20} aria-hidden /><div><h3>Preparar com IA</h3><p>Indicadores do período, revisão atual e histórico do cliente.</p></div></header>
+      {painel.ia ? <>
+        <div className="ac-prompts">
+          <button type="button" className="btn" disabled={!!ocupado} onClick={() => void perguntar("O que mudou e merece atenção?")}>O que mudou e merece atenção?</button>
+        </div>
+        {ocupado === "ia" && <p role="status"><Loader2 size={16} className="animate-spin" />Conferindo registros e histórico…</p>}
+        {sugestoes.length > 0 && <div className="ac-sugestoes-pauta">
+          <h4>Escolha o que incluir na ficha</h4>
+          <div className="ac-sugestoes-lista">
+            {sugestoes.map((s, i) => <label className="ac-sugestao-pauta" key={`${s.destino}:${i}`}>
+              <input type="checkbox" checked={escolhidas.includes(i)} onChange={e => setEscolhidas(v => e.target.checked ? [...v, i] : v.filter(n => n !== i))} />
+              <span><b>{DESTINOS_SUGESTAO[s.destino]}</b><span>{s.texto}</span>{s.fonte != null && <small>Fonte {s.fonte}</small>}</span>
+            </label>)}
+          </div>
+          <button type="button" className="btn primary" disabled={!escolhidas.length} onClick={aplicarSugestoes}>Aplicar seleção ({escolhidas.length})</button>
+        </div>}
+        {r.dados.conversas.at(-1)?.papel === "ia" && <p className="ac-ai-ultima" aria-live="polite">{r.dados.conversas.at(-1)?.texto.split("\n\nReferências desta análise")[0]}</p>}
+        <details className="ac-growth-box ac-ai-detalhes"><summary>Perguntar ou ver histórico</summary>
+          <div className="ac-messages">{r.dados.conversas.map((m, i) => <article key={`${m.em}-${i}`} className={`ac-message ${m.papel}`}><b>{m.papel === "ia" ? "Análise da IA" : "Equipe"}</b><p>{m.texto}</p></article>)}</div>
+          {fontesIA.length > 0 && <ol className="ac-ai-sources">{fontesIA.map(f => <li key={f.id}><button type="button" disabled={alterado} onClick={() => onSelecionar(f.id)}>[{f.numero}] {dataBR(f.data)} · {f.titulo}</button></li>)}</ol>}
+          <form onSubmit={e => { e.preventDefault(); void perguntar(); }}><label htmlFor="ac-question">Pergunte sobre este cliente</label><textarea id="ac-question" rows={2} maxLength={2000} value={pergunta} onChange={e => setPergunta(e.target.value)} /><button type="submit" className="btn" disabled={!!ocupado || pergunta.trim().length < 3}><MessageSquare size={16} />Consultar IA</button></form>
+        </details>
+      </> : <p>A IA depende da configuração do servidor.</p>}
+    </section>
+        <details className="ac-growth-box ac-pauta-campos">
+          <summary>Registro detalhado <ChevronDown size={17} aria-hidden /></summary>
+          <div className="ac-dates">
+            <label>Data da revisão<input type="date" value={r.data} onChange={e => setR({ ...r, data: e.target.value })} /></label>
+            <label>Balanço da semana<select value={r.dados.balanco ?? "Sem conclusão"} onChange={e => campo("balanco", e.target.value as FichaRevisao["balanco"])}>{["Melhorou", "Piorou", "Estável", "Sem conclusão"].map(v => <option key={v}>{v}</option>)}</select></label>
+          </div>
+          {textoCampo("O que funcionou", "acertos", 2)}{textoCampo("Hipótese para testar", "hipotese", 2)}
+          {textoCampo("Instagram", "instagram", 2)}{textoCampo("Conteúdo", "conteudo", 2)}
+          {textoCampo("Anúncios", "anuncios", 2)}{textoCampo("Cliques nos links", "cliques", 2)}{textoCampo("Leads e agendamentos", "leads", 2)}
+          <label className="ac-field"><span>Fontes e publicações</span><textarea rows={2} value={r.dados.fontes.join("\n")} onChange={e => campo("fontes", e.target.value.split("\n").filter(Boolean))} placeholder="Um link HTTPS por linha" /></label>
+          <div className="ac-source-links">{r.dados.fontes.filter(v => /^https:\/\//.test(v)).map((url, i) => <a href={url} target="_blank" rel="noreferrer" key={url}>Fonte {i + 1}<ExternalLink size={14} /></a>)}</div>
+        </details>
+      </div>}
       {aba === "reunioes" && <>
         <div className="ac-section-head"><h3>Histórico do cliente</h3><button type="button" className="btn" disabled={!!ocupado || alterado} onClick={() => void operar("nova", async () => {
           const { periodo_de, periodo_ate } = fichaVazia();
@@ -261,13 +354,6 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
         })}
       </>}
     </section>
-    {aba !== "indicadores" && <aside className="ac-ai" aria-label="Consulta à IA"><header><Sparkles size={20} /><div><h3>Analisar com IA</h3><p>Revisão atual e três anteriores do cliente</p></div></header>
-      <div className="ac-prompts">{["O que mudou e merece atenção?", "O que combinamos e continua pendente?", "Qual conteúdo devemos repetir e como medir?"].map(v => <button type="button" key={v} disabled={!!ocupado || !painel.ia} onClick={() => void perguntar(v)}>{v}</button>)}</div>
-      {!painel.ia && <p className="ac-empty">A IA precisa ser configurada no servidor. As revisões e ações podem ser registradas.</p>}
-      <div className="ac-messages" aria-live="polite">{r.dados.conversas.map((m, i) => <article key={`${m.em}-${i}`} className={`ac-message ${m.papel}`}><b>{m.papel === "ia" ? "Análise da IA" : "Equipe"}</b><p>{m.texto}</p></article>)}{ocupado === "ia" && <p role="status"><Loader2 size={16} className="animate-spin" />Conferindo registros e histórico…</p>}</div>
-      {fontesIA.length > 0 && <ol className="ac-ai-sources">{fontesIA.map(f => <li key={f.id}><button type="button" disabled={alterado} onClick={() => onSelecionar(f.id)}>[{f.numero}] {dataBR(f.data)} · {f.titulo}</button></li>)}</ol>}
-      {sugestoes.map((s, i) => <div className="ac-suggestion" key={i}><p>{s}</p><button type="button" className="btn" disabled={!!ocupado || r.dados.acoes.length >= 20} onClick={() => { campo("acoes", [...r.dados.acoes, { ...novaAcao(), titulo: s.slice(0, 200), descricao: s }]); setAba("acoes"); }}>Usar como proposta</button></div>)}
-      <form onSubmit={e => { e.preventDefault(); void perguntar(); }}><label htmlFor="ac-question">Pergunte sobre este cliente</label><textarea id="ac-question" rows={3} maxLength={2000} value={pergunta} onChange={e => setPergunta(e.target.value)} placeholder="Qual é a próxima ação e quais dados sustentam isso?" /><button type="submit" className="btn primary" disabled={!!ocupado || !painel.ia || pergunta.trim().length < 3}><MessageSquare size={16} />Consultar IA</button></form>
-    </aside>}</fieldset>
+</fieldset>
   </div>;
 }

@@ -4,7 +4,7 @@ import { Acompanhamento } from "@/components/acompanhamento";
 export const Route = createFileRoute("/_authenticated/admin/acompanhamento")({
   validateSearch: (s: Record<string, unknown>) => ({
     revisao: typeof s.revisao === "string" && /^[0-9a-f-]{36}$/i.test(s.revisao) ? s.revisao : undefined,
-    aba: s.aba === "indicadores" || s.aba === "reunioes" || s.aba === "acoes" ? s.aba : undefined,
+    aba: s.aba === "revisao" || s.aba === "indicadores" || s.aba === "reunioes" || s.aba === "acoes" ? s.aba : undefined,
   }),
   component: PaginaAcompanhamento,
 });
