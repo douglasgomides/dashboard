@@ -11,6 +11,7 @@ Configurar este cliente é uma tela de trabalho (formulários): ganha o cabeçal
 |---|---|---|---|---|---|---|---|
 | /_authenticated/admin/conferencia | Conferência de dados | Os números de cada fonte batem? | | pendente | 03.1-14 | | |
 | /_authenticated/admin/$clientId | Configurar este cliente | O cadastro deste cliente está completo? | | pendente | 03.1-14 | | |
+| /_authenticated/admin/acompanhamento | Acompanhamento | O que mudou no crescimento do cliente? | Priorizar decisões e ações com responsável e prazo. | pendente | 03.1-14 | | |
 
 ## Cartões e blocos
 
@@ -31,3 +32,5 @@ Configurar este cliente é uma tela de trabalho (formulários): ganha o cabeçal
 | /_authenticated/admin/$clientId | Dar acesso ao médico | AdmSecao com NewUserForm | | 03.1-14 |
 | /_authenticated/admin/$clientId | Usuários vinculados | AdmSecao com MembersList | | 03.1-14 |
 | /_authenticated/admin/$clientId | Tarefas da equipe neste cliente | AdmSecao | | 03.1-14 |
+| /_authenticated/admin/acompanhamento | Indicadores e comparativos | Cards com variação e série do período | | 03.1-14 |
+| /_authenticated/admin/acompanhamento | Pauta e plano de ação | Diagnóstico, decisões, responsáveis e prazos | | 03.1-14 |

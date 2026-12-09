@@ -78,6 +78,10 @@ export const LIMITES = {
       diasTendencia: 10,
       /** Dias para calcular correlação entre séries (cruzamento.ts). */
       diasCorrelacao: 21,
+      /** Dias medidos para calcular a faixa habitual da clínica. */
+      diasFaixaNormal: 7,
+      /** Duração aceita para o fechamento mensal. */
+      diasFechamentoMensal: { min: 28, max: 31 },
     },
     conteudo: {
       postsLeitura: 5,
@@ -86,6 +90,8 @@ export const LIMITES = {
       perguntas: 3,
       pessoasIdentificacao: 3,
       postsPorHora: 3,
+      /** Posts no mesmo horário para o mapa apontar o melhor horário. */
+      postsMelhorHorario: 2,
       topParaPadroes: 8,
       temasRepetir: 3,
       postsAngulo: 5,

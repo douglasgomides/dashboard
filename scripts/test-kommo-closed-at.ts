@@ -26,7 +26,8 @@ try {
   const pasta = new URL("../supabase/migrations/", import.meta.url);
   const arquivos = (await readdir(pasta)).filter((f) => f.endsWith(".sql")).sort();
   assert.ok(arquivos.includes(MIGRACAO));
-  for (const f of arquivos) await db.exec(await readFile(new URL(f, pasta), "utf8"));
+  // O replay testa a definição histórica que a migração altera. Migrações posteriores substituem a função.
+  for (const f of arquivos.filter((f) => f <= MIGRACAO)) await db.exec(await readFile(new URL(f, pasta), "utf8"));
   await db.exec(await readFile(new URL(MIGRACAO, pasta), "utf8")); // de novo: idempotente
 
   const q = (t: string, p: unknown[] = []) => db.query<R>(t, p);

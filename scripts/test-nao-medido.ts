@@ -42,7 +42,6 @@ try {
   await rodar(MIGRACAO);
   for (const f of depois) await rodar(f);
   await rodar(MIGRACAO); // de novo: não muda nada
-  for (const f of arquivos.filter((f) => f > MIGRACAO)) await rodar(f);
   const def = (await db.query<R>("select pg_get_functiondef('public.pacientes_periodo(uuid,date,date)'::regprocedure) d")).rows[0].d as string;
   assert.equal(def.split("[nao-medido] início").length, 2, "o bloco entra uma vez só");
   assert.ok(def.includes("ck_pagas as") && def.includes("crm_compartilhado_com"), "170000 e 162000 continuam aplicáveis depois");

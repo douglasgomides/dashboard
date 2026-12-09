@@ -101,10 +101,14 @@ assert.equal(contaCurta("act_904923780140000"), "final 0000");
   assert.equal(semMov.cor, "cinza");
   assert.equal(semMov.rotulo, "Sem movimento");
   assert.equal(semMov.ligado, true);
-  // Sem atualização recente continua vermelho; com erro também; com aviso do cliente (pagamento) também.
+  // Uma atualização antiga ou com erro continua vermelha.
   assert.equal(statusDaFonte({ fonte: "crm", cadastro: true, data_ate: "2026-10-26", ultimo_sucesso: "2026-10-26T10:00:00Z" }, "2026-11-01").cor, "vermelho");
   assert.equal(statusDaFonte({ fonte: "crm", cadastro: true, data_ate: "2026-10-26", ultimo_sucesso: "2026-11-01T10:00:00Z", last_error: "falhou" }, "2026-11-01").cor, "vermelho");
-  assert.equal(statusDaFonte({ fonte: "anuncios", cadastro: true, data_ate: "2026-09-10", ultimo_sucesso: "2026-11-01T10:00:00Z", motivo: "Erro de pagamento", motivo_dono: "cliente" }, "2026-11-01").cor, "vermelho");
+  // A atualização concluída identifica a pausa por pagamento e explica a ação do cliente.
+  const paradaPeloCliente = statusDaFonte({ fonte: "anuncios", cadastro: true, data_ate: "2026-09-10", ultimo_sucesso: "2026-11-01T10:00:00Z", motivo: "Erro de pagamento", motivo_dono: "cliente" }, "2026-11-01");
+  assert.equal(paradaPeloCliente.cor, "cinza");
+  assert.equal(paradaPeloCliente.rotulo, "Parada pelo cliente");
+  assert.match(paradaPeloCliente.detalhe, /Erro de pagamento/);
   // Anúncios em dia com aviso de outra conta: amarelo "Atenção", não verde.
   const atencao = statusDaFonte({ fonte: "anuncios", cadastro: true, data_ate: "2026-11-01", motivo: "Conta final 1399: sem dado novo desde 23/09", motivo_dono: "cliente" }, "2026-11-01");
   assert.equal(atencao.cor, "amarelo");
