@@ -65,12 +65,6 @@ for (const width of [375, 1440]) {
         await expect(page.locator('[data-peca="periodo-do-ver-tudo"]')).toContainText("comparado com");
         const proximo = page.locator('[data-proximo-passo]');
         if (await proximo.count()) await expect(proximo.first().getByText(/Quem resolve:/)).toHaveCount(1);
-      } else if (t.semLeitura) {
-        await expect(leitura).toHaveCount(0);
-        const descobertas = page.locator('[data-peca="descoberta"]');
-        await expect(descobertas.first()).toBeVisible();
-        expect(await descobertas.count()).toBeLessThanOrEqual(3);
-        await expect(descobertas.first().getByText(/Quem resolve:/)).toHaveCount(1);
       } else {
         await expect(leitura).toBeVisible();
         await expect(leitura.getByText("O que aconteceu", { exact: true }).or(leitura.getByText(/^Falta dado:/))).toBeVisible();

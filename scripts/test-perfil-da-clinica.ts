@@ -382,7 +382,7 @@ try {
   assert.equal(davi(T.relacionamento).compras, 1, "Davi comprou (entrou no Atendimento)");
   assert.equal(davi(T.relacionamento).ja_paciente, true);
   assert.equal(davi(AT.relacionamento).compras, 0, "regra antiga: sem ganho marcado");
-  assert.equal(T.relacionamento.find((r: R) => r.pessoa_id === pessoaDe[`${LANA}:Caio`]).compras, 1, "a cópia do robô não é segunda compra");
+  assert.equal(T.relacionamento.find((r: R) => r.pessoa_id === pessoaDe[`${LANA}:Caio`])?.compras, 1, "a cópia do robô não é segunda compra");
   assert.equal(T.sap.fechados, 2);
   assert.equal(Number(T.sap.receita), 6200);
   assert.equal(T.sap.agendados, 4, "SAP: estágio pelo papel da etapa, não pelo nome");

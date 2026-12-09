@@ -162,7 +162,7 @@ try {
   assert.equal(conf0("0_fontes_base")[0].igual_ao_repositorio, true, `fontes_base igual ao repositório (md5 ${fb})`);
   assert.ok(conf0("0_quem_usa_o_papel").length === 18 && conf0("0_quem_usa_o_papel").every((r) => r.conhecida), `toda função que usa o papel foi conferida: ${JSON.stringify(conf0("0_quem_usa_o_papel"))}`);
   assert.ok(conf0("1b_crm_sem_etapa_de_agendamento").some((r) => r.client_id === B), "B aparece sem etapa de agendamento");
-  assert.equal(conf0("1e_anuncios_dado_ate").find((r) => r.client_id === J).todas_as_contas.toISOString().slice(0, 10), "2026-10-20");
+  assert.equal(conf0("1e_anuncios_dado_ate").find((r) => r.client_id === J)?.todas_as_contas.toISOString().slice(0, 10), "2026-10-20");
 
   // ---------- Antes da migração.
   await comoAdmin();
@@ -308,8 +308,9 @@ try {
   assert.ok(conf2("1a_etapa_sem_papel_com_nome_de_agendamento").every((r) => Number(r.fora_de_agendaram) === 0), "nenhuma entrada fica fora de Agendaram");
   assert.equal(conf2("0_fontes_base")[0].ja_aplicada, true);
   const j = conf2("1e_anuncios_dado_ate").find((r) => r.client_id === J);
+  assert.ok(j, "a conta de anúncios de J está na conferência");
   assert.equal(dia(j.fontes_base_dado_ate), dia(j.contas_ativas));
-  assert.equal(conf2("1f_planilha_de_anuncios_sem_endereco").find((r) => r.client_id === K).dono_do_motivo, "manual");
+  assert.equal(conf2("1f_planilha_de_anuncios_sem_endereco").find((r) => r.client_id === K)?.dono_do_motivo, "manual");
 
   // ---------- Permissões: nada abre para authenticated.
   await q("reset role");
