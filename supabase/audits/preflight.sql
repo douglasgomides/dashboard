@@ -40,15 +40,14 @@ select 'migration_history' as section,
          'version', 'version', 'version', '20261022170000', nspname, relname)
         from history where has_version) as history_count_sql;
 
--- As 141 versões de migração têm três timestamps repetidos no histórico
--- anterior ao hardening. Atualize este manifesto se adicionar arquivos.
--- Uma linha por versão no Supabase não equivale a um
--- arquivo por versão; não exigir count(*)=133 nem reparar o histórico aqui.
+-- Atualize este manifesto ao adicionar arquivos. O histórico do Supabase
+-- registra uma linha por versão, mesmo quando dois arquivos compartilham
+-- um timestamp. Esta conferência é somente leitura.
 select 'migration_manifest_note' as section,
-       221 as repository_sql_files,
-       217 as repository_distinct_versions,
-       array['20261014120000', '20261018120000', '20261018130000']::text[] as historical_duplicate_versions,
-       '20261114110000'::text as latest_repository_version;
+       223 as repository_sql_files,
+       219 as repository_distinct_versions,
+       array['20261014120000', '20261018120000', '20261018130000', '20261023170000']::text[] as historical_duplicate_versions,
+       '20261209213528'::text as latest_repository_version;
 
 -- Paths vazios são seguros nas RPCs recentes, que qualificam seus objetos.
 -- Resumo para triagem. As sete contagens de falhas devem ser zero depois

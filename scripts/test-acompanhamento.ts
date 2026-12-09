@@ -21,6 +21,7 @@ try {
     grant execute on function public.is_app_admin() to authenticated;
     insert into clients values ('${cid}');`);
   await db.exec(await readFile(new URL("../supabase/migrations/20261127183304_acompanhamento_revisoes.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261209213528_acompanhamento_notificacoes.sql", import.meta.url), "utf8"));
   await db.query("insert into acompanhamento_revisoes(id,client_id,data,titulo,prioridade,dados) values($1,$2,'2026-11-27','Revisão','Alta',$3)", [rid, cid, ficha]);
   await db.exec("set role authenticated; set test.admin = 'false'");
   assert.equal((await db.query("select * from acompanhamento_revisoes")).rows.length, 0);
@@ -33,7 +34,14 @@ try {
   assert.equal(first.rows.length, 1); assert.equal(stale.rows.length, 0);
   await db.query("insert into acompanhamento_envios(revisao_id,acao_id,lista_id,estado) values($1,$2,'123','enviando')", [rid, acao.id]);
   await assert.rejects(db.query("insert into acompanhamento_envios(revisao_id,acao_id,lista_id,estado) values($1,$2,'123','enviando')", [rid, acao.id]));
-  await db.exec("set role authenticated; set test.admin = 'false'");
+  await db.exec("set role service_role");
+  const item = [rid, acao.id, "rita", "email", "66666666-6666-4666-8666-666666666666"];
+  const claim = "insert into acompanhamento_notificacoes(revisao_id,acao_id,pessoa,canal,envio_id,estado) values($1,$2,$3,$4,$5,'enviando') on conflict do nothing returning acao_id";
+  assert.equal((await db.query(claim, item)).rows.length, 1);
+  assert.equal((await db.query(claim, item)).rows.length, 0);
+  assert.equal((await db.query(claim, [item[0], item[1], item[2], "whatsapp", item[4]])).rows.length, 1);
+  await db.exec("reset role; set role authenticated; set test.admin = 'false'");
+  await assert.rejects(db.query("select * from acompanhamento_notificacoes"));
   assert.equal((await db.query("select * from acompanhamento_envios")).rows.length, 0);
   await db.exec("reset role; set role anon");
   await assert.rejects(db.query("select * from acompanhamento_revisoes"));

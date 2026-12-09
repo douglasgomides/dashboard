@@ -2,11 +2,12 @@
 // post saiu, com o alcance médio por post de cada célula. Módulo puro: sem React, sem banco, sem rede e sem IA; só lê os posts que a aba
 // já carregou (D-08). D-02: nenhum dado de outra clínica entra aqui, e o mapa de seguidores online do Público (mapa-de-calor.tsx) é outra
 // coisa e não muda. D-05: só uma célula com pelo menos MIN_POSTS_NO_HORARIO posts pode ganhar o ★ ou a palavra "melhor".
+import { LIMITES } from "@/lib/limites";
 import { brazilWeekdayAndHour } from "@/lib/report-metrics";
 import { numeroCurto } from "@/lib/texto-que-cabe";
 
 /** Posts mínimos numa célula (dia e hora) para ela poder ser apontada como o melhor horário. */
-export const MIN_POSTS_NO_HORARIO = 2;
+export const MIN_POSTS_NO_HORARIO = LIMITES.amostra.conteudo.postsMelhorHorario;
 
 /** Quando nenhuma célula tem posts suficientes para apontar o melhor. */
 export const FRASE_SEM_MELHOR_HORARIO = "Poucos posts por horário para apontar o melhor.";

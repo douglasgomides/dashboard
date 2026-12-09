@@ -47,7 +47,8 @@ try {
   const pasta = new URL("../supabase/migrations/", import.meta.url);
   const arquivos = (await readdir(pasta)).filter((f) => f.endsWith(".sql")).sort();
   assert.ok(arquivos.includes(MIGRACAO));
-  for (const f of arquivos) await db.exec(await readFile(new URL(f, pasta), "utf8"));
+  // O replay testa a definição histórica que a migração altera. Migrações posteriores substituem a função.
+  for (const f of arquivos.filter((f) => f <= MIGRACAO)) await db.exec(await readFile(new URL(f, pasta), "utf8"));
   await db.exec(await readFile(new URL(MIGRACAO, pasta), "utf8")); // de novo: não muda nada
   const def = (await db.query<R>("select pg_get_functiondef('public.pacientes_periodo(uuid,date,date)'::regprocedure) d")).rows[0].d as string;
   assert.equal(def.split("[tela-honesta] início").length, 2, "o bloco entra uma vez só");

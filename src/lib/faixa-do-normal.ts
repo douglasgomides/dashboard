@@ -4,8 +4,10 @@
 // Módulo puro: sem React, sem banco, sem rede. Honestidade (D-05): dia sem dado (null) fica de fora da conta e nunca vira zero, e com
 // poucos dias medidos não há faixa (null): a tela diz "Falta dado" em vez de inventar um normal. Reaproveitado pela tela de Anúncios.
 
+import { LIMITES } from "@/lib/limites";
+
 /** Dias medidos mínimos para saber o que é normal (duas semanas inteiras de pouca coisa não bastam; uma semana é o piso). */
-export const MIN_DIAS_DA_FAIXA = 7;
+export const MIN_DIAS_DA_FAIXA = LIMITES.amostra.periodo.diasFaixaNormal;
 
 export interface FaixaDoNormal {
   /** O dia do meio dos dias medidos (mediana, sem arredondar). */

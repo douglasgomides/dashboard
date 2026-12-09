@@ -17,8 +17,7 @@ import { brazilWeekdayAndHour } from "@/lib/report-metrics";
 export const VERSAO_REGRAS_FECHAMENTO = 1;
 
 /** A história serve para períodos de 28 a 31 dias (a mesma régua de "média do mês" da linha de 30 dias). */
-const MIN_DIAS_DO_MES = 28;
-const MAX_DIAS_DO_MES = 31;
+const { min: MIN_DIAS_DO_MES, max: MAX_DIAS_DO_MES } = LIMITES.amostra.periodo.diasFechamentoMensal;
 const DIA_EM_MS = 86_400_000;
 
 const emMs = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).getTime();
