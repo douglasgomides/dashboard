@@ -26,3 +26,7 @@
 .ac-growth-table td:nth-child(5) { min-width: 15rem; }
 .ac-detail-grid.ac-detail-growth { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .ac-detail-growth .ac-panel { min-width: 0; }
+@media (max-width: 480px) {
+  .ac-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ac-tabs button { min-width: 0; }
+}
