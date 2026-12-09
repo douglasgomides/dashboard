@@ -83,3 +83,81 @@ test("Compara duas semanas, registra agenda e reabre a revisão pelo link", asyn
   await expect(page.getByText("Comparativo anexado em", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 });
+
+test("Vincula reunião da clínica, confere propostas e encaminha apenas as ações confirmadas", async ({ page, context }) => {
+  await mockAccount(context, "admin");
+  const id = "99999999-9999-4999-8999-999999999999";
+  const reuniaoId = "77777777-7777-4777-8777-777777777777";
+  const acaoId = "88888888-8888-4888-8888-888888888888";
+  const reuniao = { id: reuniaoId, data: "2026-11-23", titulo: "Reunião fictícia de conteúdo", resumo: "Revisar os roteiros da clínica.",
+    combinados: ["Aprovar o conteúdo antes de publicar"], acoes_clinica: [], pendencias: [],
+    entregas: [{ titulo: "Roteiros do mês", detalhe: "Revisar guias", tipo: "conteudo" }], materiais: [] };
+  let revisao = { id, client_id: CID, data: "2026-11-23", titulo: "Revisão fictícia", prioridade: "Média", proxima_checagem: null,
+    versao: 0, clients: { name: "Clínica de teste" }, dados: fichaVazia() };
+  const operacoes: string[] = [];
+  const envios: { revisao_id: string; acao_id: string; estado: string; tarefa_url: string }[] = [];
+  const notificacoes: { revisao_id: string; acao_id: string; pessoa: string; canal: string; estado: string }[] = [];
+  const execucao = { lista: "123", pessoas: [{ id: "rita", nome: "Rita", aliases: [], canais: ["email"], clickup: true }], notificacoes };
+  await context.route("**/api/sync/manual?_central=acompanhamento*", async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === "GET") {
+      if (url.searchParams.has("reunioes")) {
+        expect(url.searchParams.get("reunioes")).toBe(CID);
+        return route.fulfill({ json: { reunioes: [{ id: reuniaoId, data: reuniao.data, titulo: reuniao.titulo, processada_em: null }] } });
+      }
+      return route.fulfill({ json: { revisoes: [revisao], clientes: [{ id: CID, name: "Clínica de teste", active: true }], envios, ia: true, clickup: true, execucao } });
+    }
+    const p = route.request().postDataJSON();
+    operacoes.push(p.acao);
+    expect(p.versao ?? p.revisao?.versao).toBe(revisao.versao);
+    if (p.acao === "salvar") {
+      revisao = { ...p.revisao, versao: revisao.versao + 1 };
+      return route.fulfill({ json: { revisao } });
+    }
+    if (p.acao === "vincular_reuniao") {
+      expect(p.reuniao_id).toBe(reuniaoId);
+      revisao = { ...revisao, versao: revisao.versao + 1, dados: { ...revisao.dados, reuniao } };
+      return route.fulfill({ json: { revisao } });
+    }
+    if (p.acao === "preparar_execucao") {
+      revisao = { ...revisao, versao: revisao.versao + 1, dados: { ...revisao.dados, acoes: [{
+        id: acaoId, titulo: "Revisar roteiro", descricao: "Conferir a pauta aprovada", responsavel: "Rita",
+        prazo: "2026-12-15", criterio: "Registrar o link", evidencia: "Rita, revise o roteiro e registre o link.", resultado: "", estado: "A validar",
+      }] } };
+      return route.fulfill({ json: { revisao, adicionadas: 1, semEvidencia: 0, repetidas: 0, semEspaco: 0 } });
+    }
+    if (p.acao === "notificar_execucao") {
+      expect(p).toMatchObject({ id, acoes: [acaoId], pessoa: "rita", canal: "email" });
+      expect(revisao.dados.acoes[0].estado).toBe("Planejado");
+      notificacoes.push({ revisao_id: id, acao_id: acaoId, pessoa: p.pessoa, canal: p.canal, estado: "confirmado" });
+      return route.fulfill({ json: { quantidade: 1 } });
+    }
+    expect(p).toMatchObject({ acao: "clickup", id, acao_id: acaoId, lista_id: "123", mapeado: true });
+    const envio = { revisao_id: id, acao_id: acaoId, estado: "criada", tarefa_url: "https://app.clickup.com/t/exemplo" };
+    envios.push(envio);
+    return route.fulfill({ json: { envio } });
+  });
+
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto(`/admin/acompanhamento?revisao=${id}&aba=reunioes`);
+  await page.getByRole("combobox", { name: "Reunião registrada", exact: true }).selectOption(reuniaoId);
+  await page.getByRole("button", { name: "Vincular reunião" }).click();
+  await expect(page.getByText("Reunião vinculada à ficha.")).toBeVisible();
+  await page.getByText("Reunião fictícia de conteúdo · resumo e materiais").click();
+  await expect(page.getByText(/Roteiros do mês/)).toBeVisible();
+  await page.getByRole("button", { name: "Preparar lista de execução" }).click();
+  await expect(page.getByLabel("Ação", { exact: true })).toHaveValue("Revisar roteiro");
+  await expect(page.getByRole("combobox", { name: "Status", exact: true })).toHaveValue("A validar");
+  await expect(page.getByRole("button", { name: /Revisar envio por/ })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Status", exact: true }).selectOption("Planejado");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Revisão salva.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Revisar envio por E-mail/ }).click();
+  expect(operacoes).toEqual(["vincular_reuniao", "preparar_execucao", "salvar"]);
+  await page.getByRole("button", { name: "Confirmar envio" }).click();
+  await expect(page.getByText("Envio por E-mail confirmado para 1 ação.")).toBeVisible();
+  await page.getByRole("button", { name: "Criar tarefas no ClickUp (1)", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Abrir no ClickUp" })).toHaveAttribute("href", "https://app.clickup.com/t/exemplo");
+  await expect(page.getByRole("button", { name: "Criar tarefas no ClickUp (0)", exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

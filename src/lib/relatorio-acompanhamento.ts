@@ -1,5 +1,6 @@
 import { atrasoDaAcao, type Revisao, type EnvioClickUp } from './acompanhamento';
 import { textoComparativo } from './crescimento-acompanhamento';
+import { resumoDaReuniao } from './acompanhamento-execucao';
 
 export type ClienteRelatorio = { id: string; name: string; active: boolean };
 export type ItemRelatorio = { cliente: ClienteRelatorio; revisao: Revisao | null; atualizada: boolean; faltas: string[]; atrasadas: number; tarefas: EnvioClickUp[] };
@@ -32,6 +33,7 @@ export function secoesDoCliente(item: ItemRelatorio): { titulo: string; texto: s
     { titulo: 'Cliques nos links', texto: d.cliques ?? '' },
     { titulo: 'Leads, qualificação e agendamentos', texto: d.leads },
     { titulo: 'Hipótese e próximo teste', texto: d.hipotese },
+    ...(d.reuniao ? [{ titulo: 'Resumo e combinados da reunião', texto: resumoDaReuniao(d.reuniao) }] : []),
     { titulo: 'Execução e decisões da equipe', texto: d.notas },
     { titulo: 'Decisão necessária do Douglas', texto: d.decisao ?? '' },
   ].map(s => ({ ...s, texto: s.texto.trim() || 'Não informado pela equipe. Registrar o dado ou explicar por que não se aplica.' }));

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { agendaCrescimentoSchema, comparativoCrescimentoSchema, janelaFechada, ultimoDiaCrescimento } from "./crescimento-acompanhamento";
+import { agendaCrescimentoSchema, comparativoCrescimentoSchema, janelaFechada, ultimoDiaCrescimento } from "./crescimento-acompanhamento.js";
+import { fonteReuniaoSchema } from "./acompanhamento-execucao.js";
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
   const d = new Date(`${v}T00:00:00Z`);
@@ -10,9 +11,11 @@ const link = z.string().url().max(2000).refine(v => new URL(v).protocol === "htt
 export const ESTADOS_ACAO = ["A validar", "Planejado", "Em andamento", "Aguardando cliente", "Concluído"] as const;
 export const acaoSchema = z.object({
   id: z.string().uuid(), titulo: texto(200).min(1), descricao: texto(), responsavel: texto(200),
+  evidencia: texto(650).optional(),
   prazo: data.nullable(), estado: z.enum(ESTADOS_ACAO), criterio: texto(2000), resultado: texto(3000),
 });
 export const fichaSchema = z.object({
+  reuniao: fonteReuniaoSchema.optional(),
   agendas: z.array(agendaCrescimentoSchema).max(40).optional(),
   comparativo: comparativoCrescimentoSchema.optional(),
   balanco: z.enum(["Melhorou", "Piorou", "Estável", "Sem conclusão"]).optional(),

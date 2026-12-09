@@ -1,0 +1,113 @@
+{
+  "name": "Nexo | Lista de execução por e-mail",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexo-execucao",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a793fba7-c547-489a-a0a0-944154619934",
+      "name": "Encaminhamentos do Nexo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "07dbac18-dd75-4c3f-a598-c3c09c863c38"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Preencha os e-mails de trabalho autorizados e adicione outras pessoas com o mesmo ID do Nexo.\nconst cadastro = new Map([\n  ['rita', ''],\n  ['camila', ''],\n]);\nconst dados = $input.first().json.body;\nif (!dados || dados.canal !== 'email') {\n  throw new Error('Este fluxo entrega por e-mail.');\n}\nconst idValido = typeof dados.envio_id === 'string' && /^[0-9a-f-]{36}$/i.test(dados.envio_id);\nconst email = cadastro.get(dados.destino);\nconst assunto = typeof dados.assunto === 'string' ? dados.assunto.trim() : '';\nconst mensagem = typeof dados.mensagem === 'string' ? dados.mensagem.trim() : '';\nif (!idValido || !email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !assunto || !mensagem) {\n  throw new Error('Confira a pessoa cadastrada e o formato do encaminhamento.');\n}\nreturn [{ json: { envio_id: dados.envio_id, email, assunto, mensagem } }];"
+      },
+      "id": "8afa1b22-703c-4b54-8b37-4e023ede63f0",
+      "name": "Validar e resolver destinatário",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.assunto }}",
+        "emailType": "text",
+        "message": "={{ $json.mensagem }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3a380bbb-1c65-4828-a76f-4875529345f6",
+      "name": "Enviar e-mail de execução",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, envio_id: $('Validar e resolver destinatário').first().json.envio_id } }}",
+        "options": {}
+      },
+      "id": "ea3da7df-2d12-4fc8-93af-3aa11cfaedf1",
+      "name": "Confirmar para o Nexo",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Encaminhamentos do Nexo": {
+      "main": [
+        [
+          {
+            "node": "Validar e resolver destinatário",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e resolver destinatário": {
+      "main": [
+        [
+          {
+            "node": "Enviar e-mail de execução",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar e-mail de execução": {
+      "main": [
+        [
+          {
+            "node": "Confirmar para o Nexo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  }
+}

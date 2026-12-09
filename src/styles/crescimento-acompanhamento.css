@@ -30,3 +30,9 @@
   .ac-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ac-tabs button { min-width: 0; }
 }
+.ac-execucao-card { display: grid; gap: .65rem; margin-block: .75rem; }
+.ac-execucao-card h3, .ac-execucao-card h4, .ac-execucao-card p { margin-block: 0; }
+.ac-execucao-card h3 { display: flex; align-items: center; gap: .5rem; }
+.ac-execucao-card ul, .ac-execucao-card ol { margin: 0; padding-inline-start: 1.25rem; }
+.ac-execucao-card li { margin-bottom: .35rem; }
+.ac-execucao-texto { white-space: pre-line; overflow-wrap: anywhere; }

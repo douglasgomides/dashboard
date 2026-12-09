@@ -6,7 +6,7 @@ Na reunião, abra a ficha, confira o período e registre a leitura de leads. Reg
 
 A consulta às fontes usa as funções existentes de Instagram e CRM. Cobertura incompleta e unidades diferentes devem ser conferidas antes de interpretar os números. Os cliques e o conteúdo das publicações só fazem parte da análise quando registrados nas fontes da ficha. O módulo não busca novamente cada publicação ou o Short.io ao abrir a página.
 
-Para usar ClickUp, configure `CLICKUP_API_TOKEN` exclusivamente no servidor, escolha o ID da lista, confirme os campos da ação e salve. O envio registra uma intenção única por ação. Falhas sem confirmação bloqueiam reenvio automático para evitar duplicação. A opção Copiar tarefa inclui objetivo, ação, responsável, critério, fontes e referência interna. O responsável em texto não atribui automaticamente um usuário do ClickUp e a conclusão não sincroniza de volta.
+Para usar ClickUp, configure `CLICKUP_API_TOKEN` exclusivamente no servidor, escolha o ID da lista, confirme os campos da ação e salve. O envio registra uma intenção única por ação. Falhas sem confirmação bloqueiam reenvio automático para evitar duplicação. A opção Copiar tarefa inclui objetivo, ação, responsável, critério, fontes e referência interna. A atribuição no ClickUp usa o ID do usuário quando ele está ligado ao cadastro da equipe. A conclusão permanece registrada no sistema onde foi marcada.
 
 A IA reutiliza o provedor do Nexo. Configuração do servidor exige `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` e ao menos uma das chaves de IA existentes. A migração `20261127183304_acompanhamento_revisoes.sql` cria somente duas tabelas e suas políticas. Dados reais das fichas são gravados diretamente no banco e não constam do repositório público.
 
@@ -38,3 +38,7 @@ As consultas usam as integrações do Nexo com Meta, Meta Ads e CRM. Alcance do 
 - Reforge reúne hipóteses, testes, responsáveis e aprendizados num mesmo fluxo. A revisão no Nexo reaproveita as tarefas, resultados e pendências da rodada anterior. [Growth Experiment Management System](https://www.reforge.com/blog/growth-experiment-management-system)
 - HubSpot separa a leitura de etapas e a conversão de uma mesma população. O Nexo compara pessoas novas, agendamentos e vendas como contagens com base declarada e calcula presença apenas com as mesmas datas da agenda. [Custom funnel reports](https://knowledge.hubspot.com/reports/create-new-custom-funnel-reports)
 - A Meta define CTR de link sobre impressões. A Supermetrics documenta as diferenças entre alcance único na janela, soma diária e dados impulsionados. Essas distinções aparecem ao lado dos indicadores. [Meta Business Help](https://z-p4-lookaside.fbsbx.com/business/help/1027487236056863) · [Instagram Insights e cobertura](https://docs.supermetrics.com/docs/about-discrepancies-in-instagram-insights-data)
+
+## Reuniões e encaminhamentos
+
+O [fluxo de reuniões e execução](automacoes/nexo-reunioes-execucao.md) reúne a importação de documentos, o preparo da lista, os envios no n8n e a criação de tarefas por responsável.

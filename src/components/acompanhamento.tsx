@@ -8,6 +8,8 @@ import { getMonthlyMetrics, getCrmResumoPeriodo } from "@/lib/client-data";
 import { textoDoArquivo } from "@/lib/reunioes-arquivo";
 import { janelasCrescimento, mesmaJanela } from "@/lib/crescimento-acompanhamento";
 import { CrescimentoAcompanhamento } from "./crescimento-acompanhamento";
+import { ListaDeExecucao, ReuniaoParaExecucao } from "./execucao-acompanhamento";
+import { nomeDoCanal, type CanalExecucao } from "@/lib/acompanhamento-execucao";
 import { RelatorioAcompanhamento } from "./relatorio-acompanhamento";
 import "@/styles/acompanhamento.css";
 
@@ -16,7 +18,9 @@ const dataBR = (v: string | null) => v ? new Date(`${v}T12:00:00Z`).toLocaleDate
 const chaveDaCarteira = (revisaoId?: string) => ["acompanhamento", revisaoId ?? null] as const;
 const iniciais = (v: string) => v.replace(/^Dra?\.?\s*/i, "").split(" ").slice(0, 2).map(t => t[0]).join("");
 const erroTexto = (e: unknown) => e instanceof Error ? e.message : "Não foi possível concluir.";
-export function Acompanhamento({ revisaoId, abaInicial }: { revisaoId?: string; abaInicial?: "indicadores" } = {}) {
+type AbaRevisao = "revisao" | "indicadores" | "reunioes" | "acoes";
+
+export function Acompanhamento({ revisaoId, abaInicial }: { revisaoId?: string; abaInicial?: AbaRevisao } = {}) {
   const chave = chaveDaCarteira(revisaoId);
   const query = useQuery({ queryKey: chave, queryFn: () => chamarAcompanhamento<PainelAcompanhamento>(undefined, revisaoId), retry: false });
   const [busca, setBusca] = useState("");
@@ -60,16 +64,16 @@ export function Acompanhamento({ revisaoId, abaInicial }: { revisaoId?: string; 
 }
 function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar, onAlteracao }: {
   registro: Revisao; painel: PainelAcompanhamento; nome: string; chave: ReturnType<typeof chaveDaCarteira>;
-  abaInicial?: "indicadores"; onSelecionar: (id: string) => void; onAlteracao: (valor: boolean) => void;
+  abaInicial?: AbaRevisao; onSelecionar: (id: string) => void; onAlteracao: (valor: boolean) => void;
 }) {
   const qc = useQueryClient();
   const [r, setR] = useState(registro);
-  const [aba, setAba] = useState<"revisao" | "indicadores" | "reunioes" | "acoes">(abaInicial ?? "revisao");
+  const [aba, setAba] = useState<AbaRevisao>(abaInicial ?? "revisao");
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [pergunta, setPergunta] = useState("");
-  const [listaClickUp, setListaClickUp] = useState("");
+  const [listaClickUp, setListaClickUp] = useState(painel.execucao?.lista ?? "");
   const [fontesIA, setFontesIA] = useState<{ numero: number; id: string; data: string; titulo: string }[]>([]);
   const [sugestoes, setSugestoes] = useState<string[]>([]);
   const [numeros, setNumeros] = useState("");
@@ -90,9 +94,61 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
   }
   async function salvar() {
     const result = await chamarAcompanhamento<{ revisao: Revisao }>({ acao: "salvar", revisao: r });
-    setR(result.revisao);
-    qc.setQueryData<PainelAcompanhamento>(chave, atual => atual ? { ...atual, revisoes: atual.revisoes.map(v => v.id === r.id ? result.revisao : v) } : atual);
+    atualizarRevisao(result.revisao);
     return result.revisao;
+  }
+  function atualizarRevisao(revisao: Revisao) {
+    setR(revisao);
+    qc.setQueryData<PainelAcompanhamento>(chave, atual => atual ? { ...atual, revisoes: atual.revisoes.map(v => v.id === revisao.id ? revisao : v) } : atual);
+  }
+  function vincularReuniao(reuniao_id: string) {
+    void operar("vincular", async () => {
+      const atual = alterado ? await salvar() : r;
+      const { revisao } = await chamarAcompanhamento<{ revisao: Revisao }>({
+        acao: "vincular_reuniao", id: atual.id, reuniao_id, versao: atual.versao,
+      });
+      atualizarRevisao(revisao); setAviso("Reunião vinculada à ficha.");
+    });
+  }
+  function prepararLista() {
+    void operar("preparar", async () => {
+      const atual = alterado ? await salvar() : r;
+      const result = await chamarAcompanhamento<{ revisao: Revisao; adicionadas: number; semEvidencia: number; repetidas: number; semEspaco: number }>({
+        acao: "preparar_execucao", id: atual.id, versao: atual.versao,
+      });
+      atualizarRevisao(result.revisao);
+      const resumo = result.adicionadas ? `${result.adicionadas} ${result.adicionadas === 1 ? "ação adicionada como proposta" : "ações adicionadas como propostas"}. Confira o trecho, o responsável e o prazo.` : "Resumo atualizado. Nenhuma ação nova comprovada para adicionar.";
+      const avisos = [resumo, ...(result.semEvidencia ? [`${result.semEvidencia} sugestões sem trecho correspondente.`] : []),
+        ...(result.semEspaco ? [`${result.semEspaco} não couberam na ficha. Consulte a reunião para completar.`] : [])];
+      setAviso(avisos.join(" "));
+      if (result.adicionadas) setAba("acoes");
+    });
+  }
+  function notificarPessoa(pessoa: string, canal: CanalExecucao, acoes: AcaoRevisao[]) {
+    void operar("notificar", async () => {
+      try {
+        const { quantidade } = await chamarAcompanhamento<{ quantidade: number }>({
+          acao: "notificar_execucao", id: r.id, versao: r.versao, pessoa, canal, acoes: acoes.map(a => a.id),
+        });
+        setAviso(`Envio por ${nomeDoCanal[canal]} confirmado para ${quantidade} ${quantidade === 1 ? "ação" : "ações"}.`);
+      } finally { await qc.invalidateQueries({ queryKey: chave }); }
+    });
+  }
+  function criarTarefas(acoes: AcaoRevisao[]) {
+    void operar("clickup", async () => {
+      const falhas: string[] = [];
+      let criadas = 0;
+      try {
+        for (const a of acoes) {
+          try {
+            await chamarAcompanhamento({ acao: "clickup", id: r.id, acao_id: a.id, versao: r.versao, lista_id: listaClickUp, mapeado: true });
+            criadas++;
+          } catch { falhas.push(a.titulo); }
+        }
+      } finally { await qc.invalidateQueries({ queryKey: chave }); }
+      if (criadas) setAviso(`${criadas} ${criadas === 1 ? "tarefa confirmada" : "tarefas confirmadas"} no ClickUp.`);
+      if (falhas.length) setErro(`Confira o status no ClickUp para ${falhas.join(", ")}.`);
+    });
   }
   async function perguntar(texto = pergunta) {
     if (texto.trim().length < 3) return;
@@ -108,7 +164,7 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
     await operar("link", async () => {
       const url = new URL(window.location.pathname, window.location.origin);
       url.searchParams.set("revisao", r.id);
-      url.searchParams.set("aba", "indicadores");
+      url.searchParams.set("aba", aba === "reunioes" || aba === "acoes" ? aba : "indicadores");
       await navigator.clipboard.writeText(url.href);
       setAviso("Link copiado. A revisão abre para a equipe com acesso ao Acompanhamento.");
     });
@@ -160,15 +216,17 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
       {aba === "reunioes" && <>
         <div className="ac-section-head"><h3>Histórico do cliente</h3><button type="button" className="btn" disabled={!!ocupado || alterado} onClick={() => void operar("nova", async () => {
           const { periodo_de, periodo_ate } = fichaVazia();
-          const nova: Revisao = { ...r, id: crypto.randomUUID(), data: hoje(), titulo: "Revisão semanal", versao: 0, dados: { ...r.dados, periodo_de, periodo_ate, comparativo: undefined, notas: "", transcricao: "", conversas: [], acoes: [] } };
+          const nova: Revisao = { ...r, id: crypto.randomUUID(), data: hoje(), titulo: "Revisão semanal", versao: 0, dados: { ...r.dados, periodo_de, periodo_ate, comparativo: undefined, reuniao: undefined, notas: "", transcricao: "", conversas: [], acoes: [] } };
           const { revisao } = await chamarAcompanhamento<{ revisao: Revisao }>({ acao: "salvar", revisao: nova });
           await qc.invalidateQueries({ queryKey: chave }); onSelecionar(revisao.id);
         })}><Plus size={16} />Nova rodada</button></div>
         <ul className="ac-history">{historico.map(v => <li key={v.id}><button type="button" disabled={alterado} onClick={() => onSelecionar(v.id)} aria-current={v.id === r.id ? "true" : undefined}><b>{dataBR(v.data)}</b> {v.titulo}<span>{v.dados.acoes.length} ações registradas</span></button></li>)}</ul>
+        <ReuniaoParaExecucao revisao={r} ia={painel.ia} ocupado={!!ocupado}
+          onVincular={vincularReuniao} onPreparar={prepararLista} />
         <label className="ac-field"><span>Título da reunião</span><input value={r.titulo} maxLength={200} onChange={e => setR({ ...r, titulo: e.target.value })} /></label>
         {textoCampo("Notas e decisões da reunião", "notas", 7)}{textoCampo("Transcrição", "transcricao", 8)}
         <label className="ac-file">Importar transcrição<input type="file" accept=".txt,.md,.docx,.vtt,.srt" onChange={e => { const file = e.target.files?.[0]; if (file) void operar("arquivo", async () => { const extraido = textoDoArquivo(file.name, new Uint8Array(await file.arrayBuffer())); campo("transcricao", extraido.texto); setAviso(extraido.cortado ? "Transcrição limitada a 60 mil caracteres. Salve a revisão." : "Transcrição importada. Salve a revisão."); }); }} /></label>
-        <button type="button" className="btn" disabled={!!ocupado || !painel.ia || (!r.dados.notas && !r.dados.transcricao)} onClick={() => void perguntar("Prepare o rascunho pós-reunião com decisões, pendências e ações propostas. Use a transcrição e compare com os combinados anteriores. Cite as fontes e destaque o que precisa de confirmação.")}><Sparkles size={16} />Preparar decisões com IA</button>
+
       </>}
       {aba === "acoes" && <>
         <div className="ac-section-head"><h3>Ações da semana</h3><button type="button" className="btn" onClick={() => campo("acoes", [...r.dados.acoes, novaAcao()])} disabled={!!ocupado || r.dados.acoes.length >= 20}><Plus size={16} />Adicionar ação</button></div>
@@ -179,13 +237,19 @@ function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar
           <button type="button" className="btn" disabled={alterado} onClick={() => onSelecionar(anterior.id)}>Abrir revisão anterior</button>
         </div>}
         <label className="ac-field"><span>ID da lista no ClickUp</span><input value={listaClickUp} inputMode="numeric" placeholder="Lista que receberá a tarefa" onChange={e => setListaClickUp(e.target.value.replace(/\D/g, ""))} /><small>{painel.clickup ? "Confirme a ação e salve antes de enviar." : "Conexão ClickUp pendente no servidor. Você pode copiar a tarefa."}</small></label>
-        {r.dados.acoes.length === 0 && <p>Adicione a primeira ação ou transforme uma sugestão da IA em proposta.</p>}
+        <ListaDeExecucao revisao={r} painel={painel} nome={nome} ocupada={!!ocupado} alterada={alterado} lista={listaClickUp}
+          onCopiar={texto => void operar("copiar", async () => {
+            await navigator.clipboard.writeText(texto); setAviso("Lista de execução copiada.");
+          })} onNotificar={notificarPessoa} onClickUp={criarTarefas} />
+        <datalist id="ac-equipe">{painel.execucao?.pessoas.map(p => <option value={p.nome} key={p.id} />)}</datalist>
+        {r.dados.acoes.length === 0 && <p>Adicione uma ação ou prepare as propostas na aba Reuniões.</p>}
         {r.dados.acoes.map(a => {
           const envio = painel.envios.find(v => v.revisao_id === r.id && v.acao_id === a.id);
           return <article className="ac-action" key={a.id}>
+            {a.evidencia && <details className="ac-growth-box"><summary>Trecho que sustenta a ação</summary><p>{a.evidencia}</p></details>}
             <label className="ac-field"><span>Ação</span><input value={a.titulo} maxLength={200} onChange={e => acaoCampo(a.id, { titulo: e.target.value })} /></label>
             <label className="ac-field"><span>O que executar</span><textarea rows={3} value={a.descricao} onChange={e => acaoCampo(a.id, { descricao: e.target.value })} /></label>
-            <div className="ac-dates"><label>Responsável<input value={a.responsavel} maxLength={200} onChange={e => acaoCampo(a.id, { responsavel: e.target.value })} /></label><label>Prazo<input type="date" value={a.prazo ?? ""} onChange={e => acaoCampo(a.id, { prazo: e.target.value || null })} /></label><label>Status<select value={a.estado} onChange={e => acaoCampo(a.id, { estado: e.target.value as AcaoRevisao["estado"] })}>{ESTADOS_ACAO.map(v => <option key={v}>{v}</option>)}</select></label></div>
+            <div className="ac-dates"><label>Responsável<input list="ac-equipe" value={a.responsavel} maxLength={200} onChange={e => acaoCampo(a.id, { responsavel: e.target.value })} /></label><label>Prazo<input type="date" value={a.prazo ?? ""} onChange={e => acaoCampo(a.id, { prazo: e.target.value || null })} /></label><label>Status<select value={a.estado} onChange={e => acaoCampo(a.id, { estado: e.target.value as AcaoRevisao["estado"] })}>{ESTADOS_ACAO.map(v => <option key={v}>{v}</option>)}</select></label></div>
             <label className="ac-field"><span>Como conferir a conclusão</span><textarea rows={2} value={a.criterio} onChange={e => acaoCampo(a.id, { criterio: e.target.value })} /></label>
             <label className="ac-field"><span>Resultado na próxima revisão</span><textarea rows={2} value={a.resultado} onChange={e => acaoCampo(a.id, { resultado: e.target.value })} /></label>
             <div className="ac-action-buttons"><button type="button" className="btn" onClick={() => void operar("copiar", async () => { const t = tarefaDaAcao(r, a, nome); await navigator.clipboard.writeText(`${t.name}\n\n${t.description}`); setAviso("Tarefa copiada com contexto e fontes."); })}><Copy size={16} />Copiar tarefa</button>
