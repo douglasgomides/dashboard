@@ -7,10 +7,12 @@ export interface PainelAcompanhamento {
   ia: boolean;
   clickup: boolean;
 }
-export async function chamarAcompanhamento<T>(body?: unknown): Promise<T> {
+export async function chamarAcompanhamento<T>(body?: unknown, revisaoId?: string): Promise<T> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Entre novamente para continuar.");
-  const response = await fetch("/api/sync/manual?_central=acompanhamento", {
+  const params = new URLSearchParams({ _central: "acompanhamento" });
+  if (revisaoId) params.set("revisao", revisaoId);
+  const response = await fetch(`/api/sync/manual?${params}`, {
     method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${data.session.access_token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });

@@ -1,0 +1,28 @@
+.ac-growth { min-width: 0; display: grid; gap: 1rem; }
+.ac-growth .ac-section-head { flex-wrap: wrap; gap: .75rem; }
+.ac-growth .ac-section-head p { margin-top: .35rem; }
+.ac-growth-periodo { display: flex; gap: .65rem; flex-wrap: wrap; align-items: end; }
+.ac-growth-periodo label { display: grid; gap: .2rem; }
+.ac-growth-periodo input { min-width: 0; max-width: 100%; }
+.ac-growth-windows { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem .65rem; }
+.ac-growth-windows span { color: var(--text-dim); }
+.ac-growth-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); gap: .65rem; }
+.ac-growth-wide { grid-column: 1 / -1; }
+.ac-growth-box, .ac-growth-reading { border: 1px solid var(--border); border-radius: .7rem; padding: .8rem .9rem; }
+.ac-growth-box summary { cursor: pointer; font-weight: 650; }
+.ac-growth-box p, .ac-growth-box h4, .ac-growth-reading ul { margin-block: .5rem; }
+.ac-growth-agenda { display: grid; gap: .5rem; }
+.ac-growth-reading { background: var(--surface-2, transparent); }
+.ac-growth-reading ul, .ac-growth-box ul { padding-inline-start: 1.15rem; }
+.ac-growth-table { max-width: 100%; overflow-x: auto; }
+.ac-growth-table table { width: 100%; text-align: left; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.ac-growth-table th, .ac-growth-table td { vertical-align: top; padding: .6rem .65rem; border-bottom: 1px solid var(--border); }
+.ac-growth-table td, .ac-growth-table small { color: var(--text-dim); }
+.ac-growth-table th small { display: block; margin-top: .25rem; font-size: .76rem; font-weight: 400; }
+.ac-growth-table td:nth-child(2) { font-weight: 650; color: inherit; }
+.ac-growth-table .ac-growth-group { background: var(--surface-2, transparent); }
+.ac-growth-table td:nth-child(2), .ac-growth-table td:nth-child(3), .ac-growth-table td:nth-child(4) { min-width: 5rem; }
+.ac-growth-table th[scope="row"] { min-width: 11rem; }
+.ac-growth-table td:nth-child(5) { min-width: 15rem; }
+.ac-detail-grid.ac-detail-growth { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ac-detail-growth .ac-panel { min-width: 0; }

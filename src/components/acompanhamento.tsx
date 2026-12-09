@@ -1,23 +1,26 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Search, Plus, Sparkles, ClipboardCheck, ExternalLink, Save, MessageSquare, CalendarDays, Loader2, Copy, Check, AlertCircle } from "lucide-react";
+import { Search, Plus, Sparkles, ClipboardCheck, ExternalLink, Save, MessageSquare, CalendarDays, Loader2, Copy, Check, AlertCircle, ChartNoAxesCombined, Link2 } from "lucide-react";
 import { chamarAcompanhamento, type PainelAcompanhamento } from "@/lib/acompanhamento-data";
 import { ESTADOS_ACAO, atrasoDaAcao, fichaVazia, novaAcao, tarefaDaAcao, type AcaoRevisao, type FichaRevisao, type Revisao } from "@/lib/acompanhamento";
 import { getMonthlyMetrics, getCrmResumoPeriodo } from "@/lib/client-data";
 import { textoDoArquivo } from "@/lib/reunioes-arquivo";
+import { janelasCrescimento, mesmaJanela } from "@/lib/crescimento-acompanhamento";
+import { CrescimentoAcompanhamento } from "./crescimento-acompanhamento";
 import { RelatorioAcompanhamento } from "./relatorio-acompanhamento";
 import "@/styles/acompanhamento.css";
 
 const hoje = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
 const dataBR = (v: string | null) => v ? new Date(`${v}T12:00:00Z`).toLocaleDateString("pt-BR", { timeZone: "America/Fortaleza" }) : "A definir";
-const chave = ["acompanhamento"];
+const chaveDaCarteira = (revisaoId?: string) => ["acompanhamento", revisaoId ?? null] as const;
 const iniciais = (v: string) => v.replace(/^Dra?\.?\s*/i, "").split(" ").slice(0, 2).map(t => t[0]).join("");
 const erroTexto = (e: unknown) => e instanceof Error ? e.message : "Não foi possível concluir.";
-export function Acompanhamento() {
-  const query = useQuery({ queryKey: chave, queryFn: () => chamarAcompanhamento<PainelAcompanhamento>(), retry: false });
+export function Acompanhamento({ revisaoId, abaInicial }: { revisaoId?: string; abaInicial?: "indicadores" } = {}) {
+  const chave = chaveDaCarteira(revisaoId);
+  const query = useQuery({ queryKey: chave, queryFn: () => chamarAcompanhamento<PainelAcompanhamento>(undefined, revisaoId), retry: false });
   const [busca, setBusca] = useState("");
-  const [selecionada, setSelecionada] = useState<string | null>(null);
+  const [selecionada, setSelecionada] = useState<string | null>(revisaoId ?? null);
   const [novo, setNovo] = useState(false);
   const [relatorio, setRelatorio] = useState(false);
   const [clienteNovo, setClienteNovo] = useState("");
@@ -29,7 +32,7 @@ export function Acompanhamento() {
   const maisRecentes = new Map<string, Revisao>();
   for (const r of revisoes) if (!maisRecentes.has(r.client_id)) maisRecentes.set(r.client_id, r);
   const lista = [...maisRecentes.values()].filter(r => (r.clients?.name ?? "").toLocaleLowerCase().includes(busca.toLocaleLowerCase()));
-  const selecionadaReal = revisoes.find(r => r.id === selecionada) ?? revisoes[0];
+  const selecionadaReal = selecionada ? revisoes.find(r => r.id === selecionada) : revisoes[0];
   const nome = (r: Revisao) => r.clients?.name ?? clientes.find(c => c.id === r.client_id)?.name ?? "Cliente";
   const pendentes = [...maisRecentes.values()].reduce((n, r) => n + r.dados.acoes.filter(a => a.estado !== "Concluído").length, 0);
   const atrasadas = [...maisRecentes.values()].reduce((n, r) => n + r.dados.acoes.filter(a => atrasoDaAcao(a, hoje())).length, 0);
@@ -50,14 +53,18 @@ export function Acompanhamento() {
           <span className="ac-avatar" aria-hidden>{iniciais(nome(r))}</span><span><strong>{nome(r)}</strong><span>{dataBR(r.data)} · {r.prioridade}</span><small>{r.dados.acoes.filter(a => a.estado !== "Concluído").length} ações abertas</small></span>
         </button>)}
       </aside>
-      {selecionadaReal && <EditorRevisao key={selecionadaReal.id} registro={selecionadaReal} painel={query.data} nome={nome(selecionadaReal)} onSelecionar={setSelecionada} onAlteracao={setTemAlteracao} />}
+      {!selecionadaReal && selecionada && <p role="status">Revisão do link indisponível. Escolha uma revisão na lista.</p>}
+      {selecionadaReal && <EditorRevisao key={selecionadaReal.id} registro={selecionadaReal} painel={query.data} nome={nome(selecionadaReal)} chave={chave} abaInicial={abaInicial} onSelecionar={setSelecionada} onAlteracao={setTemAlteracao} />}
     </div>
   </div>;
 }
-function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { registro: Revisao; painel: PainelAcompanhamento; nome: string; onSelecionar: (id: string) => void; onAlteracao: (valor: boolean) => void }) {
+function EditorRevisao({ registro, painel, nome, chave, abaInicial, onSelecionar, onAlteracao }: {
+  registro: Revisao; painel: PainelAcompanhamento; nome: string; chave: ReturnType<typeof chaveDaCarteira>;
+  abaInicial?: "indicadores"; onSelecionar: (id: string) => void; onAlteracao: (valor: boolean) => void;
+}) {
   const qc = useQueryClient();
   const [r, setR] = useState(registro);
-  const [aba, setAba] = useState<"revisao" | "reunioes" | "acoes">("revisao");
+  const [aba, setAba] = useState<"revisao" | "indicadores" | "reunioes" | "acoes">(abaInicial ?? "revisao");
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
@@ -67,6 +74,7 @@ function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { 
   const [sugestoes, setSugestoes] = useState<string[]>([]);
   const [numeros, setNumeros] = useState("");
   const alterado = JSON.stringify(r) !== JSON.stringify(registro);
+  const anterior = painel.revisoes.find(v => v.client_id === r.client_id && v.data < r.data);
   useEffect(() => {
     onAlteracao(alterado || !!ocupado);
     const proteger = (event: BeforeUnloadEvent) => { if (alterado) event.preventDefault(); };
@@ -96,15 +104,38 @@ function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { 
       qc.setQueryData<PainelAcompanhamento>(chave, atualPainel => atualPainel ? { ...atualPainel, revisoes: atualPainel.revisoes.map(v => v.id === r.id ? response.revisao : v) } : atualPainel);
     });
   }
+  async function copiarLink() {
+    await operar("link", async () => {
+      const url = new URL(window.location.pathname, window.location.origin);
+      url.searchParams.set("revisao", r.id);
+      url.searchParams.set("aba", "indicadores");
+      await navigator.clipboard.writeText(url.href);
+      setAviso("Link copiado. A revisão abre para a equipe com acesso ao Acompanhamento.");
+    });
+  }
   function textoCampo(titulo: string, k: "objetivo" | "instagram" | "conteudo" | "leads" | "hipotese" | "notas" | "transcricao" | "acertos" | "problemas" | "anuncios" | "cliques" | "decisao", rows = 4) {
     return <label className="ac-field"><span>{titulo}</span><textarea value={r.dados[k] ?? ""} rows={rows} maxLength={k === "transcricao" ? 60000 : k === "notas" ? 30000 : 6000} onChange={e => campo(k, e.target.value)} /></label>;
   }
   return <div className="ac-workspace">
-    <div className="ac-client-head"><div><h2>{nome}</h2><span>{dataBR(r.data)} · próxima checagem {dataBR(r.proxima_checagem)}</span></div><div className="ac-head-actions"><Link to={"/$clientId/hoje" as never} params={{ clientId: r.client_id } as never} className="btn">Abrir resultados<ExternalLink size={16} /></Link><button type="button" className="btn primary" disabled={!!ocupado || !alterado} onClick={() => void operar("salvar", async () => { await salvar(); setAviso("Revisão salva."); })}><Save size={16} />{ocupado === "salvar" ? "Salvando…" : "Salvar"}</button></div></div>
+    <div className="ac-client-head"><div><h2>{nome}</h2><span>{dataBR(r.data)} · próxima checagem {dataBR(r.proxima_checagem)}</span></div><div className="ac-head-actions"><button type="button" className="btn" disabled={!!ocupado || alterado} onClick={() => void copiarLink()}><Link2 size={16} />Copiar link da revisão</button><Link to={"/$clientId/hoje" as never} params={{ clientId: r.client_id } as never} className="btn">Abrir resultados<ExternalLink size={16} /></Link><button type="button" className="btn primary" disabled={!!ocupado || !alterado} onClick={() => void operar("salvar", async () => { await salvar(); setAviso("Revisão salva."); })}><Save size={16} />{ocupado === "salvar" ? "Salvando…" : "Salvar"}</button></div></div>
     {alterado && <p className="ac-unsaved" role="status">Alterações ainda não salvas. Salve antes de trocar de cliente ou revisão.</p>}
     {erro && <p role="alert" className="ac-error"><AlertCircle size={18} />{erro}</p>}{aviso && <p role="status" className="ac-success"><Check size={18} />{aviso}</p>}
-    <div className="ac-tabs" role="tablist" aria-label="Acompanhamento do cliente">{([ ["revisao", "Revisão", ClipboardCheck], ["reunioes", "Reuniões", CalendarDays], ["acoes", "Ações", Check] ] as const).map(([id, label, Icon]) => <button type="button" role="tab" aria-selected={aba === id} aria-controls={`ac-panel-${id}`} id={`ac-tab-${id}`} key={id} onClick={() => setAba(id)}><Icon size={17} />{label}</button>)}</div>
-    <fieldset className="ac-detail-grid" disabled={!!ocupado}><section className="ac-panel" id={`ac-panel-${aba}`} role="tabpanel" aria-labelledby={`ac-tab-${aba}`}>
+    <div className="ac-tabs" role="tablist" aria-label="Acompanhamento do cliente">{([ ["revisao", "Revisão", ClipboardCheck], ["indicadores", "Indicadores", ChartNoAxesCombined], ["reunioes", "Reuniões", CalendarDays], ["acoes", "Ações", Check] ] as const).map(([id, label, Icon]) => <button type="button" role="tab" aria-selected={aba === id} aria-controls={`ac-panel-${id}`} id={`ac-tab-${id}`} key={id} onClick={() => setAba(id)}><Icon size={17} />{label}</button>)}</div>
+    <fieldset className={`ac-detail-grid${aba === "indicadores" ? " ac-detail-growth" : ""}`} disabled={!!ocupado}><section className="ac-panel" id={`ac-panel-${aba}`} role="tabpanel" aria-labelledby={`ac-tab-${aba}`}>
+      {aba === "indicadores" && <CrescimentoAcompanhamento clientId={r.client_id}
+        periodo={{ de: r.dados.periodo_de, ate: r.dados.periodo_ate }}
+        agendas={r.dados.agendas ?? []} captura={r.dados.comparativo}
+        onPeriodo={janela => setR(v => ({ ...v, dados: { ...v.dados, periodo_de: janela.de, periodo_ate: janela.ate } }))}
+        onAgenda={agenda => setR(v => {
+          const salvo = v.dados.comparativo;
+          const janelas = salvo && janelasCrescimento(salvo.de, salvo.ate);
+          const afetado = janelas && (mesmaJanela(janelas.atual, agenda) || mesmaJanela(janelas.anterior, agenda));
+          return { ...v, dados: { ...v.dados, comparativo: afetado ? undefined : salvo,
+            agendas: [...(v.dados.agendas ?? []).filter(a => !mesmaJanela(a, agenda)), agenda].slice(-40),
+          } };
+        })}
+        onCaptura={captura => campo("comparativo", captura)}
+      />}
       {aba === "revisao" && <>
         <div className="ac-dates"><label>Revisão<input type="date" value={r.data} onChange={e => setR({ ...r, data: e.target.value })} /></label><label>Prioridade<select value={r.prioridade} onChange={e => setR({ ...r, prioridade: e.target.value as Revisao["prioridade"] })}>{["Alta", "Média", "Baixa"].map(v => <option key={v}>{v}</option>)}</select></label><label>Próxima checagem<input type="date" value={r.proxima_checagem ?? ""} onChange={e => setR({ ...r, proxima_checagem: e.target.value || null })} /></label></div>
         {textoCampo("Objetivo do cliente", "objetivo", 2)}
@@ -128,7 +159,8 @@ function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { 
       </>}
       {aba === "reunioes" && <>
         <div className="ac-section-head"><h3>Histórico do cliente</h3><button type="button" className="btn" disabled={!!ocupado || alterado} onClick={() => void operar("nova", async () => {
-          const nova: Revisao = { ...r, id: crypto.randomUUID(), data: hoje(), titulo: "Revisão semanal", versao: 0, dados: { ...r.dados, notas: "", transcricao: "", conversas: [], acoes: [] } };
+          const { periodo_de, periodo_ate } = fichaVazia();
+          const nova: Revisao = { ...r, id: crypto.randomUUID(), data: hoje(), titulo: "Revisão semanal", versao: 0, dados: { ...r.dados, periodo_de, periodo_ate, comparativo: undefined, notas: "", transcricao: "", conversas: [], acoes: [] } };
           const { revisao } = await chamarAcompanhamento<{ revisao: Revisao }>({ acao: "salvar", revisao: nova });
           await qc.invalidateQueries({ queryKey: chave }); onSelecionar(revisao.id);
         })}><Plus size={16} />Nova rodada</button></div>
@@ -140,6 +172,12 @@ function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { 
       </>}
       {aba === "acoes" && <>
         <div className="ac-section-head"><h3>Ações da semana</h3><button type="button" className="btn" onClick={() => campo("acoes", [...r.dados.acoes, novaAcao()])} disabled={!!ocupado || r.dados.acoes.length >= 20}><Plus size={16} />Adicionar ação</button></div>
+        {anterior?.dados.acoes.some(a => a.estado !== "Concluído") && <div className="ac-growth-box"><h4>Pendências da revisão anterior</h4>
+          <ul>{anterior.dados.acoes.filter(a => a.estado !== "Concluído").map(a => <li key={a.id}>
+            {a.titulo} · {a.estado} · {a.responsavel || "Responsável a definir"} · {dataBR(a.prazo)}
+          </li>)}</ul>
+          <button type="button" className="btn" disabled={alterado} onClick={() => onSelecionar(anterior.id)}>Abrir revisão anterior</button>
+        </div>}
         <label className="ac-field"><span>ID da lista no ClickUp</span><input value={listaClickUp} inputMode="numeric" placeholder="Lista que receberá a tarefa" onChange={e => setListaClickUp(e.target.value.replace(/\D/g, ""))} /><small>{painel.clickup ? "Confirme a ação e salve antes de enviar." : "Conexão ClickUp pendente no servidor. Você pode copiar a tarefa."}</small></label>
         {r.dados.acoes.length === 0 && <p>Adicione a primeira ação ou transforme uma sugestão da IA em proposta.</p>}
         {r.dados.acoes.map(a => {
@@ -159,13 +197,13 @@ function EditorRevisao({ registro, painel, nome, onSelecionar, onAlteracao }: { 
         })}
       </>}
     </section>
-    <aside className="ac-ai" aria-label="Consulta à IA"><header><Sparkles size={20} /><div><h3>Analisar com IA</h3><p>Revisão atual e três anteriores do cliente</p></div></header>
+    {aba !== "indicadores" && <aside className="ac-ai" aria-label="Consulta à IA"><header><Sparkles size={20} /><div><h3>Analisar com IA</h3><p>Revisão atual e três anteriores do cliente</p></div></header>
       <div className="ac-prompts">{["O que mudou e merece atenção?", "O que combinamos e continua pendente?", "Qual conteúdo devemos repetir e como medir?"].map(v => <button type="button" key={v} disabled={!!ocupado || !painel.ia} onClick={() => void perguntar(v)}>{v}</button>)}</div>
       {!painel.ia && <p className="ac-empty">A IA precisa ser configurada no servidor. As revisões e ações podem ser registradas.</p>}
       <div className="ac-messages" aria-live="polite">{r.dados.conversas.map((m, i) => <article key={`${m.em}-${i}`} className={`ac-message ${m.papel}`}><b>{m.papel === "ia" ? "Análise da IA" : "Equipe"}</b><p>{m.texto}</p></article>)}{ocupado === "ia" && <p role="status"><Loader2 size={16} className="animate-spin" />Conferindo registros e histórico…</p>}</div>
       {fontesIA.length > 0 && <ol className="ac-ai-sources">{fontesIA.map(f => <li key={f.id}><button type="button" disabled={alterado} onClick={() => onSelecionar(f.id)}>[{f.numero}] {dataBR(f.data)} · {f.titulo}</button></li>)}</ol>}
       {sugestoes.map((s, i) => <div className="ac-suggestion" key={i}><p>{s}</p><button type="button" className="btn" disabled={!!ocupado || r.dados.acoes.length >= 20} onClick={() => { campo("acoes", [...r.dados.acoes, { ...novaAcao(), titulo: s.slice(0, 200), descricao: s }]); setAba("acoes"); }}>Usar como proposta</button></div>)}
       <form onSubmit={e => { e.preventDefault(); void perguntar(); }}><label htmlFor="ac-question">Pergunte sobre este cliente</label><textarea id="ac-question" rows={3} maxLength={2000} value={pergunta} onChange={e => setPergunta(e.target.value)} placeholder="Qual é a próxima ação e quais dados sustentam isso?" /><button type="submit" className="btn primary" disabled={!!ocupado || !painel.ia || pergunta.trim().length < 3}><MessageSquare size={16} />Consultar IA</button></form>
-    </aside></fieldset>
+    </aside>}</fieldset>
   </div>;
 }

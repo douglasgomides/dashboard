@@ -1,4 +1,5 @@
 import { atrasoDaAcao, type Revisao, type EnvioClickUp } from './acompanhamento';
+import { textoComparativo } from './crescimento-acompanhamento';
 
 export type ClienteRelatorio = { id: string; name: string; active: boolean };
 export type ItemRelatorio = { cliente: ClienteRelatorio; revisao: Revisao | null; atualizada: boolean; faltas: string[]; atrasadas: number; tarefas: EnvioClickUp[] };
@@ -22,6 +23,7 @@ export function secoesDoCliente(item: ItemRelatorio): { titulo: string; texto: s
   const d = r.dados;
   return [
     { titulo: 'Objetivo atual', texto: d.objetivo },
+    ...(d.comparativo ? [{ titulo: 'Comparativo de crescimento', texto: textoComparativo(d.comparativo) }] : []),
     { titulo: 'O que funcionou', texto: d.acertos ?? '' },
     { titulo: 'O que precisa melhorar', texto: d.problemas ?? '' },
     { titulo: `Instagram • dados de ${d.periodo_de} a ${d.periodo_ate}`, texto: d.instagram },

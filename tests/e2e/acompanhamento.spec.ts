@@ -32,3 +32,48 @@ for (const width of [375, 1600]) test(`Acompanhamento salva antes da IA e preser
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   await page.screenshot({ path: `/tmp/acompanhamento-${width}.png`, fullPage: true });
 });
+
+test("Compara duas semanas, registra agenda e reabre a revisão pelo link", async ({ page, context }) => {
+  await mockAccount(context, "admin");
+  const id = "77777777-7777-4777-8777-777777777777";
+  let revisao = { id, client_id: CID, data: "2026-11-29", titulo: "Revisão de teste", prioridade: "Média", proxima_checagem: null,
+    versao: 0, clients: { name: "Clínica de teste" }, dados: { ...fichaVazia(), periodo_de: "2026-11-20", periodo_ate: "2026-11-26" } };
+  await context.route("**/api/sync/manual*", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("_central")) {
+      if (route.request().method() === "POST") {
+        const p = route.request().postDataJSON();
+        revisao = { ...p.revisao, versao: revisao.versao + 1 };
+        return route.fulfill({ json: { revisao } });
+      }
+      expect(url.searchParams.get("revisao")).toBe(id);
+      return route.fulfill({ json: { revisoes: [revisao], clientes: [{ id: CID, name: "Clínica de teste", active: true }], envios: [], ia: false, clickup: false } });
+    }
+    const p = route.request().postDataJSON();
+    const atual = p.de === "2026-11-20";
+    return route.fulfill({ json: { ok: true, dados: { de: p.de, ate: p.ate, dias: 7, recortado: false, alcance_unico: atual ? 920 : 800, interacoes: atual ? 180 : 120 } } });
+  });
+  await context.route("**/rest/v1/rpc/ads_resumo", async route => {
+    const p = route.request().postDataJSON();
+    return route.fulfill({ json: [{ dias: 7, impressoes: 1000, cliques_link: p.p_start === "2026-11-20" ? 34 : 20, conversas: 5, gasto: 100 }] });
+  });
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto(`/admin/acompanhamento?revisao=${id}&aba=indicadores`);
+  await expect(page.getByRole("heading", { name: "Acompanhamento de crescimento" })).toBeVisible();
+  await expect(page.getByText("13/11/2026 a 19/11/2026")).toBeVisible();
+  const ctr = page.getByRole("row", { name: /CTR de link Meta Ads/ });
+  await expect(ctr).toContainText("+1,4 p.p.");
+  await page.getByText("Agenda e receita · 20/11/2026 a 26/11/2026").click();
+  await page.getByLabel("Vagas oferecidas").fill("12");
+  await page.getByLabel("Primeiras consultas realizadas", { exact: true }).fill("9");
+  await page.getByLabel("Fonte ou responsável pela confirmação").fill("Agenda de teste");
+  await page.getByRole("button", { name: "Anexar comparativo ao relatório" }).click();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByText("Revisão salva.", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Apresentar comparativo" }).click();
+  await expect(page.getByRole("row", { name: /Primeiras consultas realizadas Agenda/ })).toContainText("9");
+  await expect(page.getByRole("row", { name: /Ocupação das vagas/ })).toContainText("75%");
+  await expect(page.getByText("Comparativo anexado em", { exact: false })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});

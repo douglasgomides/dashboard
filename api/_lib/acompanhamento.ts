@@ -43,13 +43,18 @@ export default async function acompanhamento(req: VercelRequest, res: VercelResp
   if (adminError || !admin) { res.status(403).json({ error: "Esta área é exclusiva da equipe administradora." }); return; }
   try {
     if (req.method === "GET") {
-      const [reviews, clients, envios] = await Promise.all([
+      const id = z.string().uuid().safeParse(req.query.revisao);
+      const [reviews, clients, envios, vinculada] = await Promise.all([
         db.from("acompanhamento_revisoes").select("*, clients(name)").order("data", { ascending: false }).order("criado_em", { ascending: false }).limit(300),
         db.from("clients").select("id,name,active").eq("active", true).eq("eh_teste", false).order("name"),
         db.from("acompanhamento_envios").select("revisao_id,acao_id,estado,tarefa_url").order("criado_em", { ascending: false }).limit(600),
+        id.success ? db.from("acompanhamento_revisoes").select("*, clients(name)").eq("id", id.data).maybeSingle() : null,
       ]);
       if (reviews.error || clients.error || envios.error) throw new Error("Não foi possível carregar o acompanhamento. Confira a migração do módulo e tente novamente.");
-      res.status(200).json({ revisoes: reviews.data, clientes: clients.data, envios: envios.data, ia: iaDisponivel(), clickup: !!process.env.CLICKUP_API_TOKEN }); return;
+      if (vinculada?.error) throw new Error("Não foi possível abrir a revisão do link.");
+      const revisoes = reviews.data ?? [];
+      if (vinculada?.data && !revisoes.some(r => r.id === vinculada.data.id)) revisoes.push(vinculada.data);
+      res.status(200).json({ revisoes, clientes: clients.data, envios: envios.data, ia: iaDisponivel(), clickup: !!process.env.CLICKUP_API_TOKEN }); return;
     }
     const parsed = pedido.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "Confira os campos e as datas da revisão." }); return; }

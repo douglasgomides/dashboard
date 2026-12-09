@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agendaCrescimentoSchema, comparativoCrescimentoSchema, janelaFechada, ultimoDiaCrescimento } from "./crescimento-acompanhamento";
 
 const data = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => {
   const d = new Date(`${v}T00:00:00Z`);
@@ -12,6 +13,8 @@ export const acaoSchema = z.object({
   prazo: data.nullable(), estado: z.enum(ESTADOS_ACAO), criterio: texto(2000), resultado: texto(3000),
 });
 export const fichaSchema = z.object({
+  agendas: z.array(agendaCrescimentoSchema).max(40).optional(),
+  comparativo: comparativoCrescimentoSchema.optional(),
   balanco: z.enum(["Melhorou", "Piorou", "Estável", "Sem conclusão"]).optional(),
   acertos: texto(3000).optional(), problemas: texto(3000).optional(), anuncios: texto(3000).optional(), cliques: texto(3000).optional(), decisao: texto(3000).optional(),
   objetivo: texto(1500), instagram: texto(), conteudo: texto(), leads: texto(), hipotese: texto(3000),
@@ -30,8 +33,8 @@ export type Revisao = z.infer<typeof revisaoSchema> & { atualizado_em?: string; 
 export type EnvioClickUp = { revisao_id: string; acao_id: string; estado: "enviando" | "criada" | "incerta"; tarefa_url: string | null };
 export const perguntaSchema = z.object({ resposta: texto(8000).min(1), fontes: z.array(z.number().int().positive()).min(1).max(20), sugestoes: z.array(texto(500)).max(5) });
 export function fichaVazia(): FichaRevisao {
-  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" }).format(new Date());
-  return { objetivo: "", instagram: "", conteudo: "", leads: "", hipotese: "", periodo_de: hoje, periodo_ate: hoje, notas: "", transcricao: "", fontes: [], acoes: [], conversas: [] };
+  const janela = janelaFechada(ultimoDiaCrescimento(), 7);
+  return { objetivo: "", instagram: "", conteudo: "", leads: "", hipotese: "", periodo_de: janela.de, periodo_ate: janela.ate, notas: "", transcricao: "", fontes: [], acoes: [], conversas: [] };
 }
 export function novaAcao(): AcaoRevisao {
   return { id: crypto.randomUUID(), titulo: "Nova ação", descricao: "", responsavel: "", prazo: null, estado: "A validar", criterio: "", resultado: "" };
