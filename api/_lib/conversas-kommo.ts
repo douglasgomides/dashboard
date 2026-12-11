@@ -94,6 +94,7 @@ export function linhaDaMensagemKommo(m: MensagemKommo, conversaId: string, clien
   };
 }
 
+const FATIA_ROBO = 3 * 3_600_000;
 export type ResultadoKommo = { robo?: number; dias: number; eventos: number; conversas: number; mensagens: number; com_texto: number; ate: string | null; erros: string[]; valoresVistos: Record<string, Record<string, number>> };
 
 async function eventosDoDia(dom: string, token: string, tipo: string, de: number, ate: number): Promise<EventoKommo[]> {
@@ -177,9 +178,13 @@ export async function ingerirConversasKommo(
         await gravarJanela(admin, conn, msgs, cursor, fimJanela, r);
         // Resposta de robô (até 10 s depois do paciente, ou em sequência de robô): marcada para a tela avisar e o
         // tempo de resposta não contar como gente. Regra em supabase/migrations/20261021190000_robo_nas_conversas.sql.
-        const { data: n, error: eR } = await admin.rpc("kommo_marcar_robo", { p_client: conn.client_id, p_de: new Date(cursor).toISOString(), p_ate: new Date(fimJanela).toISOString() });
-        if (eR) r.erros.push(`robô: ${eR.message}`);
-        else r.robo = (r.robo ?? 0) + Number(n ?? 0);
+        // Fatiado em 3 h (com 10 min de sobra no início, para a sequência de robô não ser cortada na emenda): a janela de
+        // um dia inteira estourava o "statement timeout" do banco em contas grandes (HOMS) e travava o cursor.
+        for (let a = cursor; a < fimJanela; a += FATIA_ROBO) {
+          const { data: n, error: eR } = await admin.rpc("kommo_marcar_robo", { p_client: conn.client_id, p_de: new Date(a === cursor ? a : a - 600_000).toISOString(), p_ate: new Date(Math.min(a + FATIA_ROBO, fimJanela)).toISOString() });
+          if (eR) { r.erros.push(`robô: ${eR.message}`); break; }
+          r.robo = (r.robo ?? 0) + Number(n ?? 0);
+        }
       }
       if (r.erros.length) break;
 
