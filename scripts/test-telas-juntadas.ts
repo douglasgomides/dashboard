@@ -40,7 +40,7 @@ const DA_EQUIPE = SECOES_JUNTADAS.filter((s) => s.publico === "equipe");
 assert.deepEqual(
   DO_MEDICO.map((s) => s.abas.map((a) => a.rotulo)),
   [
-    ["Funil", "Consultas", "Vendas", "Jornada"],
+    ["Funil", "Jornada"],
     ["Por origem", "Instagram", "Anúncios", "Links"],
     ["Desempenho", "Destaques", "Posts", "Público"],
   ],
@@ -64,9 +64,9 @@ const funil = SECOES_JUNTADAS[0].abas[0];
 assert.deepEqual(funil.partes.map((p) => [p.rota, p.rotulo]), [[`${C}/pacientes`, "Do contato à venda"], [`${C}/crm-painel`, "No CRM"]]);
 assert.deepEqual(
   DO_MEDICO.flatMap((s) => s.abas.map((a) => a.contagem)),
-  ["pessoas que viraram lead no período", "consultas no período", "vendas no período", "pessoas que viraram lead no período", "origens com venda no período", "posts no período", "campanhas no período", "links rastreados", "dias com dado", "publicações em destaque", "publicações no período", null],
+  ["pessoas que viraram lead no período", "pessoas que viraram lead no período", "origens com venda no período", "posts no período", "campanhas no período", "links rastreados", "dias com dado", "publicações em destaque", "publicações no período", null],
 );
-assert.equal(DO_MEDICO.flatMap((s) => s.abas).length, 12);
+assert.equal(DO_MEDICO.flatMap((s) => s.abas).length, 10);
 assert.equal(DA_EQUIPE.flatMap((s) => s.abas).length, 10, "10 abas da equipe");
 
 // --- 2. Toda parte aponta para uma linha do registro que não é tirada nem só redireciona; nenhuma rota em duas abas ---
@@ -83,7 +83,7 @@ for (const secao of SECOES_JUNTADAS) {
     }
   }
 }
-assert.equal(vistas.size, 23, "13 telas antigas do médico (5 + 4 + 4) e 10 da equipe viram partes das 22 abas");
+assert.equal(vistas.size, 21, "11 telas do médico (3 + 4 + 4) e 10 da equipe viram partes das 20 abas");
 // Nenhuma parte aponta para uma rota tirada em 11/11/2026.
 for (const rota of vistas) assert.ok(!REGISTRO_DE_TELAS.some((t) => t.rota === rota && t.tiradaEm && !t.busca), `${rota} foi tirada em 11/11/2026 e é parte de uma seção`);
 
@@ -109,7 +109,7 @@ for (const fora of ["/admin", "/admin/conferencia", `/${CID}`, `/${CID}/`, `/${C
 // --- 4. abasVisiveis: fonte, só CRM, sem audiência ---
 const [travam, origem, instagram] = SECOES_JUNTADAS;
 const ids = (abas: ReturnType<typeof abasVisiveis>) => abas.map((a) => a.id);
-assert.deepEqual(ids(abasVisiveis(travam, vis())), ["funil", "consultas", "vendas", "jornada"]);
+assert.deepEqual(ids(abasVisiveis(travam, vis())), ["funil", "jornada"]);
 assert.deepEqual(ids(abasVisiveis(origem, vis())), ["por-origem", "instagram", "anuncios", "links"]);
 assert.deepEqual(ids(abasVisiveis(instagram, vis())), ["desempenho", "destaques", "posts", "publico"]);
 // Admin e médico veem as mesmas abas: as marcas equipe/admin de nav.ts não valem para as telas do D-01.
@@ -118,7 +118,7 @@ assert.deepEqual(abasVisiveis(instagram, vis({ isAdmin: true, papel: "admin" }))
 const semInstagram = vis({ fontes: { ...FONTES, tem_instagram: false } });
 assert.deepEqual(abasVisiveis(instagram, semInstagram), [], "sem Instagram a tela juntada Instagram some inteira");
 assert.deepEqual(ids(abasVisiveis(origem, semInstagram)), ["por-origem", "anuncios", "links"]);
-assert.deepEqual(ids(abasVisiveis(travam, semInstagram)), ["funil", "consultas", "vendas", "jornada"]);
+assert.deepEqual(ids(abasVisiveis(travam, semInstagram)), ["funil", "jornada"]);
 // Sem Audiência (lista CLIENTES_SEM_AUDIENCIA): sai só o Público.
 assert.deepEqual(ids(abasVisiveis(instagram, vis({ semAudiencia: true }))), ["desempenho", "destaques", "posts"]);
 // Só CRM: ficam só as partes de ROTAS_DO_CRM (No CRM e Por origem).
@@ -294,13 +294,13 @@ assert.equal(busca(vis(), "funil comercial")[0], `${C}/crm-painel`, "funil comer
 assert.equal(busca(vis(), "publicações")[0], `${C}/posts`);
 assert.deepEqual(
   [...busca(vis(), "travam")].sort(),
-  [`${C}/pacientes`, `${C}/crm-painel`, `${C}/consultas`, `${C}/vendas`, `${C}/jornada`].sort(),
+  [`${C}/pacientes`, `${C}/crm-painel`, `${C}/jornada`].sort(),
   "travam devolve as partes de Onde os pacientes travam",
 );
 assert.deepEqual(busca(vis(), "dúvidas do público"), [], "a tela existe, mas não é das 6");
 assert.deepEqual(busca(vis(), "planejar a semana"), [], "Planejar a semana não é das 6");
-// Consulta vazia: todos os destinos da clínica na ordem do menu (as 3 telas únicas e as 13 partes das telas juntadas).
-assert.equal(busca(vis(), "   ").length, 3 + 13);
+// Consulta vazia: todos os destinos da clínica na ordem do menu (as 3 telas únicas e as 11 partes das telas juntadas).
+assert.equal(busca(vis(), "   ").length, 3 + 11);
 assert.equal(busca(vis(), "")[0], `${C}/hoje`);
 assert.deepEqual(busca(soCrm, ""), [`${C}/hoje`, `${C}/crm-painel`, `${C}/vendas-kommo`]);
 assert.ok(busca(vis(), "hoje").includes(`${C}/hoje`), "a Hoje é achada pelo nome");

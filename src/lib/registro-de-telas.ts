@@ -447,8 +447,6 @@ export const SECOES_JUNTADAS: readonly SecaoJuntada[] = [
         // primeira parte já carrega (pacientes_periodo), sem consulta nova; zero e erro mostram "—".
         contagem: "pessoas que viraram lead no período",
       },
-      { id: "consultas", rotulo: "Consultas", partes: [{ rota: `${C}/consultas`, rotulo: "Consultas" }], contagem: "consultas no período" },
-      { id: "vendas", rotulo: "Vendas", partes: [{ rota: `${C}/vendas`, rotulo: "Vendas" }], contagem: "vendas no período" },
       // O João deu os nomes das etapas em 12/11/2026 (D-06, só os nomes). A contagem é Virou lead: as pessoas novas do período que a
       // primeira parte já carrega (pacientes_periodo), sem consulta nova; zero e erro mostram "—".
       { id: "jornada", rotulo: "Jornada", partes: [{ rota: `${C}/jornada`, rotulo: "Jornada" }], contagem: "pessoas que viraram lead no período" },
